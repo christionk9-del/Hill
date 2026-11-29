@@ -100,6 +100,33 @@ Tests and results are written down in `docs/updown_preregistered.txt`.
 Across every Mar–Sep trade, takers got $0.969 per $1 and makers $1.005: the money in these
 markets goes to resting orders (market making), which needs order book history to test.
 
+### Kalshi <-> Polymarket US arbitrage (`kalshi_bot/arb.py`)
+
+Buys "pays if A" on one exchange and "pays if not A" on the other when the pair costs less
+than $1 after both taker fees, so the difference is locked in at settlement.
+
+- **Crypto 15-minute Up/Down (BTC, ETH, SOL, XRP):** the same contract on both venues (CF
+  Benchmarks BRTI 60-second averages, YES if close >= open). The bot also requires Kalshi's
+  `floor_strike` to equal Polymarket's `priceToBeat`; they matched to the cent in testing.
+- **Game winners (NBA, NHL, MLB, WNBA, college):** matched by date and team names. NFL is off
+  by default (tie rules). Check postponement rules on both venues.
+- **Live mode:** fill-or-kill on both legs, thinner leg first. One IOC retry on the second leg
+  if the pair still costs at most $1.02; otherwise the first leg is sold back. Caps: 20
+  contracts and $20 per trade, $200 a day. Checks balances on both venues first.
+- **Fees:** Kalshi 0.07·p·(1−p) per contract; Polymarket US 0.0695·p·(1−p) with a 70% taker
+  rebate through 2026-12-31 (`pm_rebate` in `ArbConfig`).
+
+First paper scan (Nov 29, 2026, 7 minutes): 26 crypto opportunities, 4.3¢ average edge per
+$1 pair after fees, 22 of 26 still there one second later; no game-winner arbs.
+
+```bash
+python -m kalshi_bot arb                       # paper scan; nohup ./run_arb.sh & keeps it running
+python -m kalshi_bot arb-report
+export POLYMARKET_KEY_ID=... POLYMARKET_SECRET_KEY=...    # polymarket.us/developer (after KYC)
+export KALSHI_KEY_ID=... KALSHI_PRIVATE_KEY_PATH=~/kalshi.pem
+python -m kalshi_bot arb --live --max-contracts 3 --max-cost 3   # start tiny
+```
+
 ### BTC speed bot (`kalshi_bot/speedbot.py`)
 
 The one lead the backtests left: Kalshi's BTC 15-minute quotes lag Bitcoin by a few
