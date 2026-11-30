@@ -252,6 +252,12 @@ def cmd_arb_report(a):
     report()
 
 
+def cmd_oddsapi_arbs(a):
+    from . import oddsapi_arbs
+    oddsapi_arbs.run(a.sports.split(","), a.markets, a.regions, a.min, a.suspect, a.bankroll,
+                     tuple(x for x in a.exclude.split(",") if x))
+
+
 def main():
     p = argparse.ArgumentParser(prog="kalshi_bot")
     sp = p.add_subparsers(dest="cmd", required=True)
@@ -285,6 +291,12 @@ def main():
     bt.add_argument("--download", action="store_true"); bt.add_argument("--data-dir", default="data/hf")
     bt.set_defaults(f=cmd_backtest)
     pl = sp.add_parser("pnl", help="P&L replay of the $5/day plan on real trades")
+    oa = sp.add_parser("oddsapi-arbs", help="sportsbook arbs from The Odds API (needs ODDS_API_KEY)")
+    oa.add_argument("--sports", default="basketball_nba,icehockey_nhl,americanfootball_nfl,americanfootball_ncaaf,basketball_ncaab")
+    oa.add_argument("--markets", default="h2h,spreads,totals"); oa.add_argument("--regions", default="us,us2,us_ex")
+    oa.add_argument("--min", type=float, default=0.3, help="minimum profit percent"); oa.add_argument("--suspect", type=float, default=8.0)
+    oa.add_argument("--bankroll", type=float, default=100.0); oa.add_argument("--exclude", default="")
+    oa.set_defaults(f=cmd_oddsapi_arbs)
     ar = sp.add_parser("arb", help="Kalshi <-> Polymarket US arbitrage (paper unless --live)")
     ar.add_argument("--live", action="store_true"); ar.add_argument("--minutes", type=float)
     ar.add_argument("--min-edge", type=float, default=0.01); ar.add_argument("--max-contracts", type=int, default=20)
