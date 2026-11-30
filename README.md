@@ -100,31 +100,34 @@ Tests and results are written down in `docs/updown_preregistered.txt`.
 Across every Mar–Sep trade, takers got $0.969 per $1 and makers $1.005: the money in these
 markets goes to resting orders (market making), which needs order book history to test.
 
-### Kalshi <-> Polymarket US arbitrage (`kalshi_bot/arb.py`)
+### Kalshi <-> Polymarket US arbitrage (`kalshi_bot/arb.py`): sports and events
 
 Buys "pays if A" on one exchange and "pays if not A" on the other when the pair costs less
 than $1 after both taker fees, so the difference is locked in at settlement.
 
-- **Crypto 15-minute Up/Down (BTC, ETH, SOL, XRP):** the same contract on both venues (CF
-  Benchmarks BRTI 60-second averages, YES if close >= open). The bot also requires Kalshi's
-  `floor_strike` to equal Polymarket's `priceToBeat`; they matched to the cent in testing.
-- **Game winners (NBA, NHL, MLB, WNBA, college):** matched by date and team names. NFL is off
-  by default (tie rules). Check postponement rules on both venues.
-- **Live mode:** fill-or-kill on both legs, thinner leg first. One IOC retry on the second leg
-  if the pair still costs at most $1.02; otherwise the first leg is sold back. Caps: 20
-  contracts and $20 per trade, $200 a day. Checks balances on both venues first.
-- **Fees:** Kalshi 0.07·p·(1−p) per contract; Polymarket US 0.0695·p·(1−p) with a 70% taker
-  rebate through 2026-12-31 (`pm_rebate` in `ArbConfig`).
+- **Sports (default):** game winners matched by date and team names: NBA, NHL, MLB, WNBA,
+  college, plus soccer (per-team Yes/No), tennis, esports and cricket. NFL is off by default
+  (tie rules). Polymarket US lists only winner markets for games, with no spreads, totals or props yet.
+- **Events (review only):** politics, culture and finance questions matched by wording and
+  close date. Candidates are logged as `[REVIEW]` for you to check; they are never auto-traded.
+- **Crypto 15-minute Up/Down:** off by default (`--crypto` turns it on). Identical contracts
+  on both venues (BRTI settlement).
+- **Safety:** an edge above 8c per pair is treated as a wrong match and skipped (`[suspect]`).
+  "To advance" markets are skipped (they include extra time). Generic club words (FC, US, San)
+  never link two teams. Live mode is fill-or-kill on both legs with a balance check and caps.
+- **Fees:** Kalshi 0.07·p·(1−p); Polymarket US 0.0695·p·(1−p) with a 70% taker rebate through 2026-12-31.
 
-First paper scan (Nov 29, 2026, 7 minutes): 26 crypto opportunities, 4.3¢ average edge per
-$1 pair after fees, 22 of 26 still there one second later; no game-winner arbs.
+Findings (Nov 29-30, 2026): game-winner markets are tightly priced across the two venues
+(cheapest pair 99c before fees, median 100.5c). After the matching fixes, scans of about 100
+matched markets found no sports arbs and no credible event arbs. Early "arbs" of 35-67c per
+pair were all matching bugs.
 
 ```bash
 python -m kalshi_bot arb                       # paper scan; nohup ./run_arb.sh & keeps it running
 python -m kalshi_bot arb-report
 export POLYMARKET_KEY_ID=... POLYMARKET_SECRET_KEY=...    # polymarket.us/developer (after KYC)
 export KALSHI_KEY_ID=... KALSHI_PRIVATE_KEY_PATH=~/kalshi.pem
-python -m kalshi_bot arb --live --max-contracts 3 --max-cost 3   # start tiny
+python -m kalshi_bot arb --live --max-contracts 3 --max-cost 3   # only if paper scans show real arbs
 ```
 
 ### BTC speed bot (`kalshi_bot/speedbot.py`)

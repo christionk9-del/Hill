@@ -63,11 +63,14 @@ class ArbConfig:
     max_cost: float = 20.0          # dollars per trade (both legs)
     daily_cost_cap: float = 200.0   # dollars per day (both legs)
     max_unwind_loss: float = 0.02   # per contract pair, for the second-leg retry
+    max_plausible_edge: float = 0.08  # real arbs between liquid venues are 1-3c; more means a wrong match
     pm_rebate: bool = True          # count Polymarket's taker rebate (through 2026-12-31)
     include_live_games: bool = False
     leagues: tuple = DEFAULT_LEAGUES
-    crypto: bool = True
-    sports: bool = True
+    crypto: bool = False            # 15-minute crypto Up/Down; off by default (sports/events are the focus)
+    sports: bool = True             # game winners: US leagues, soccer, tennis, esports, cricket
+    events: bool = True             # politics/culture/finance candidates; REVIEW ONLY, never auto-traded
+    event_min_overlap: float = 0.7  # word overlap (Jaccard) needed to propose an event match
     crypto_min_secs_left: int = 90
     crypto_every: float = 2.0       # seconds between scans of one crypto pair
     sports_every: float = 20.0      # seconds between scans of one game
@@ -148,6 +151,7 @@ class Opportunity:
     fee_b: float
     depth_a: float
     depth_b: float
+    suspect: bool = False
 
     @property
     def total_cost(self):
@@ -206,6 +210,8 @@ def price_pair(pair_label, inst_a, ladder_a, inst_b, ladder_b, cfg, now=None):
                       sum(l.qty for l in ladder_b if l.price <= max(p for p, _ in fb)))
     if opp.edge < cfg.min_edge or opp.profit < cfg.min_profit:
         return None
+    if opp.edge > cfg.max_plausible_edge:
+        opp.suspect = True
     return opp
 
 
@@ -376,15 +382,27 @@ def _tokens(s):
     return set(re.sub(r"[^a-z0-9 ]", " ", (s or "").lower()).split())
 
 
+# words that appear in many clubs' names and say nothing about WHICH club it is
+GENERIC = set("fc cf sc cd ac us bc sk ks fk rcd ud ca de la el club calcio sportivo sporting real atletico athletic "
+              "city town united st state the university univ of and afc fsv sv vfl vfb tsv ssc as rc cs sd ef if "
+              "kf nk hk bk gd cr ec se sa san santa sao saint".split())
+
+
+def distinct(text):
+    return {t for t in _tokens(text) if t not in GENERIC and len(t) > 1}
+
+
 def team_score(label, team):
     lt = _tokens(label)
-    name_t = _tokens(team.get("name")) | _tokens(team.get("safeName")) | _tokens(team.get("alias"))
+    name_t = distinct(team.get("name")) | distinct(team.get("safeName")) | distinct(team.get("alias"))
+    score = len(distinct(label) & name_t)
     nick = (team.get("name") or "").split()[-1].lower() if team.get("name") else ""
-    score = len((lt - {"st", "state", "the"}) & name_t)
-    for t in lt:
-        if len(t) == 1 and nick.startswith(t):
-            score += 1
-    if (team.get("abbreviation") or "").lower() in lt:
+    if score:                                       # "Los Angeles L": a lone letter only counts once the city matched
+        for t in lt:
+            if len(t) == 1 and nick.startswith(t):
+                score += 1
+    ab = (team.get("abbreviation") or "").lower()
+    if len(ab) >= 3 and ab in lt:
         score += 2
     return score
 
@@ -444,6 +462,165 @@ def sports_pairs(pm, ksess, cfg, now=None):
                                 "game winner; check tie/postponement rules on both venues"))
                 break
     return out
+
+
+_SKIP = ("EXACT", "SET", "MAP", "SPREAD", "TOTAL", "H2H", "TABLETENNIS", "GAMES", "TEAMVS", "WINNER", "LONGGAME", "SHORTGAME")
+
+
+def kalshi_game_series(ksess):
+    """All Kalshi sports series that are plain game/match winners (ticker ends in GAME or MATCH)."""
+    ser = kalshi_get(ksess, "/series", {"category": "Sports"}).get("series", [])
+    out = []
+    for x in ser:
+        t = x["ticker"].upper()
+        if t.startswith("KX") and (t.endswith("GAME") or t.endswith("MATCH")) and not any(k in t for k in _SKIP):
+            out.append(x["ticker"])
+    return out
+
+
+def _title_teams_in(text, team):
+    return team_score(text, team) > 0
+
+
+def generic_game_pairs(pm, ksess, cfg, now=None, series_cache={}):
+    """Soccer (per-team Yes/No markets), tennis, esports, cricket and any other two-sided winner
+    market, matched to Kalshi events by date and BOTH team names appearing in the event."""
+    now = now or datetime.now(timezone.utc)
+    lo = now - timedelta(hours=4) if cfg.include_live_games else now
+    evs = pm.events(active="true", closed="false", categories="sports", limit=200,
+                    startTimeMin=lo.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    startTimeMax=(now + timedelta(hours=36)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    if "events" not in series_cache or time.time() - series_cache.get("t", 0) > 600:
+        ev = {}
+        for sr in kalshi_game_series(ksess):
+            try:
+                d = kalshi_get(ksess, "/events", {"series_ticker": sr, "status": "open", "with_nested_markets": "true", "limit": 200})
+            except Exception:  # noqa: BLE001
+                continue
+            for e in d.get("events", []):
+                ev[e["event_ticker"]] = e
+        series_cache.update(events=ev, t=time.time())
+    us = ("KXNBA", "KXNFL", "KXNHL", "KXMLB", "KXWNBA", "KXNCAAMB", "KXNCAAF", "KXNCAAWB", "KXNCAAMH", "KXNCAAWH")
+    kevs = [k for k in series_cache["events"].values() if not k["event_ticker"].upper().startswith(us)]
+    out, done = [], set()
+    for e in evs:
+        slug_league = (e.get("slug") or "").split("-")[0]
+        if slug_league in cfg.leagues and slug_league in LEAGUE_SERIES:
+            continue                       # US leagues handled by sports_pairs
+        for pmk in e.get("markets", []):
+            st = pmk.get("sportsMarketType") or ""
+            if "winner" not in st:         # "to advance" includes extra time/penalties: a different contract
+                continue
+            start = _ts(pmk.get("gameStartTime") or e.get("startTime"))
+            if start <= now and not cfg.include_live_games:
+                continue
+            days = {(start.astimezone(ET) + timedelta(days=d)).strftime("%y%b%d").upper() for d in (-1, 0, 1)}
+            sides = pmk.get("marketSides", [])
+            two_sided = len(sides) == 2 and all(x.get("team") for x in sides) and sides[0].get("description") not in ("Yes", "No")
+            for kev in kevs:
+                if not any(d in kev["event_ticker"] for d in days):
+                    continue
+                kms = [m for m in kev.get("markets", []) if m.get("status") in ("active", "open")]
+                inst = None
+                if two_sided:                        # tennis, esports, cricket, hockey: A/B teams
+                    ta, tb = sides[0]["team"], sides[1]["team"]
+                    if not (_title_teams_in(kev.get("title", ""), ta) and _title_teams_in(kev.get("title", ""), tb)):
+                        continue
+                    mp = match_teams([m for m in kms if "tie" not in (m.get("yes_sub_title") or "").lower()], sides)
+                    if not mp:
+                        continue
+                    inst = [Instrument("pm", pmk["slug"], "yes", "A"), Instrument("pm", pmk["slug"], "no", "B")]
+                    for tk, who in mp.items():
+                        other = "B" if who == "A" else "A"
+                        inst += [Instrument("kalshi", tk, "yes", who), Instrument("kalshi", tk, "no", other)]
+                else:                                # soccer: one Yes/No market per outcome ("Will X win")
+                    q = pmk.get("question") or ""
+                    team = (sides[0].get("team") if sides else None) or {}
+                    if not team or not _title_teams_in(kev.get("title", ""), team):
+                        continue
+                    cands = [m for m in kms if team_score(m.get("yes_sub_title") or "", team) > 0
+                             and "tie" not in (m.get("yes_sub_title") or "").lower()]
+                    if len(cands) != 1:
+                        continue
+                    inst = [Instrument("pm", pmk["slug"], "yes", "A"), Instrument("pm", pmk["slug"], "no", "B"),
+                            Instrument("kalshi", cands[0]["ticker"], "yes", "A"), Instrument("kalshi", cands[0]["ticker"], "no", "B")]
+                key = (pmk["slug"], inst[2].market)
+                if key in done:
+                    continue
+                done.add(key)
+                out.append(Pair(f"{e.get('title') or pmk['slug']} [{(sides[0].get('description') if sides else '')}]", "sports", inst, start,
+                                "check settlement rules: regulation time vs extra time, retirement, postponement"))
+                break
+    return out
+
+
+# ------------------------------------------------------------------ event candidates (review only)
+_STOP = set("will the a an of to in on by be at is are for and or as from with than this that who what when win wins".split())
+
+
+def _norm_tokens(text):
+    return {t for t in re.sub(r"[^a-z0-9 ]", " ", (text or "").lower()).split() if t not in _STOP and len(t) > 1}
+
+
+def title_overlap(a, b):
+    """Jaccard overlap of the meaningful words; needs the same numbers and proper nouns on both sides."""
+    ta, tb = _norm_tokens(a), _norm_tokens(b)
+    if not ta or not tb:
+        return 0.0
+    return len(ta & tb) / len(ta | tb)
+
+
+def event_candidates(pm, ksess, cfg, log=print):
+    """Politics/culture/finance/science: PM markets whose question closely matches a Kalshi market
+    title. Returned as REVIEW candidates only; wording differences make auto-trading unsafe."""
+    pmm = []
+    for cat in ("politics", "culture", "finance", "science"):
+        try:
+            for e in pm.events(active="true", closed="false", categories=cat, limit=100):
+                for m in e.get("markets", []):
+                    if len(m.get("marketSides", [])) == 2:
+                        pmm.append((m["slug"], m.get("question") or e.get("title") or "", m.get("endDate")))
+        except Exception as ex:  # noqa: BLE001
+            log(f"[events] {cat}: {type(ex).__name__}")
+    km, cur = [], None
+    for _ in range(8):
+        d = kalshi_get(ksess, "/events", {"status": "open", "with_nested_markets": "true", "limit": 200, **({"cursor": cur} if cur else {})})
+        for e in d.get("events", []):
+            if e.get("category") in ("Sports",):
+                continue
+            for m in e.get("markets", []):
+                if m.get("status") in ("active", "open"):
+                    km.append((m["ticker"], " ".join(filter(None, [e.get("title"), m.get("yes_sub_title")])), m.get("close_time")))
+        cur = d.get("cursor")
+        if not cur:
+            break
+    out = []
+    for slug, q, end in pmm:
+        def close_enough(kc):
+            try:
+                return abs((_ts(end) - _ts(kc)).total_seconds()) < 3 * 86400
+            except Exception:  # noqa: BLE001
+                return False
+        best = max(((title_overlap(q, kt), tk, kt, kc) for tk, kt, kc in km if close_enough(kc)), default=(0, None, None, None))
+        if best[0] >= cfg.event_min_overlap:
+            out.append((best[0], slug, q, best[1], best[2]))
+    log(f"[events] {len(pmm)} Polymarket event markets, {len(km)} Kalshi markets, {len(out)} text matches")
+    return sorted(out, reverse=True)
+
+
+def price_event_candidate(pm, ksess, slug, ticker, cfg):
+    pb = pm_asks(pm.book(slug)); kb = kalshi_book(ksess, ticker)
+    best = None
+    for (va, la), (vb, lb) in ((("pm yes", pb["yes"]), ("kalshi no", kb["no"])), (("kalshi yes", kb["yes"]), ("pm no", pb["no"]))):
+        if la and lb:
+            c = la[0].price + lb[0].price
+            f = PM_TAKER * (1 - PM_REBATE) * la[0].price * (1 - la[0].price) * (1 if va.startswith("pm") else 0) \
+                + KALSHI_TAKER * lb[0].price * (1 - lb[0].price) * (1 if vb.startswith("kalshi") else 0) \
+                + (PM_TAKER * (1 - PM_REBATE) * lb[0].price * (1 - lb[0].price) if vb.startswith("pm") else 0) \
+                + (KALSHI_TAKER * la[0].price * (1 - la[0].price) if va.startswith("kalshi") else 0)
+            if best is None or c + f < best[0]:
+                best = (c + f, f"{va} {la[0].price:.2f} ({la[0].qty:.0f}) + {vb} {lb[0].price:.2f} ({lb[0].qty:.0f})")
+    return best
 
 
 # ------------------------------------------------------------------ engine
@@ -561,8 +738,14 @@ class ArbBot:
             opp = self.best(pair, books, now)
             if not opp:
                 continue
-            found += 1
             key = (pair.label, opp.leg_a.market, opp.leg_a.side, opp.leg_b.market, opp.leg_b.side)
+            if opp.suspect:       # edge too big to be real: almost certainly two different contracts
+                if time.time() - self._seen.get(("suspect",) + key, 0) > 600:
+                    self._seen[("suspect",) + key] = time.time()
+                    log(f"[suspect] {pair.label}: {opp.edge * 100:.0f}c/pair is not plausible; likely a mismatched pair "
+                        f"({opp.leg_a.venue} {opp.leg_a.market} / {opp.leg_b.venue} {opp.leg_b.market}); skipped")
+                continue
+            found += 1
             if time.time() - self._seen.get(key, 0) < 30:
                 continue          # same opportunity: record once per 30 s
             self._seen[key] = time.time()
@@ -589,7 +772,8 @@ class ArbBot:
     def run(self, minutes=None, log=print):
         end = time.time() + minutes * 60 if minutes else float("inf")
         pairs, refreshed = [], 0
-        log(f"[start] mode={self.mode} crypto={self.cfg.crypto} sports={self.cfg.sports} min_edge={self.cfg.min_edge}")
+        log(f"[start] mode={self.mode} sports={self.cfg.sports} events(review)={self.cfg.events} crypto={self.cfg.crypto} min_edge={self.cfg.min_edge}")
+        last_events = 0
         while time.time() < end:
             if time.time() - refreshed > 60:
                 pairs = []
@@ -598,10 +782,20 @@ class ArbBot:
                         pairs += crypto_pairs(self.pm, self.ks)
                     if self.cfg.sports:
                         pairs += sports_pairs(self.pm, self.ks, self.cfg)
+                        pairs += generic_game_pairs(self.pm, self.ks, self.cfg)
                 except Exception as e:  # noqa: BLE001
                     log(f"[match] {type(e).__name__}: {str(e)[:150]}")
                 refreshed = time.time()
                 log(f"[match] {len(pairs)} matched markets: " + ", ".join(p.label for p in pairs[:12]))
+            if self.cfg.events and time.time() - last_events > 900:
+                last_events = time.time()
+                try:
+                    for ov, slug, q, tk, kt in event_candidates(self.pm, self.ks, self.cfg, log)[:40]:
+                        pr = price_event_candidate(self.pm, self.ks, slug, tk, self.cfg)
+                        if pr and 0.90 <= pr[0] < 1.0:
+                            log(f"[REVIEW] cost {pr[0]:.3f} after fees ({pr[1]}) | PM: {q[:70]} ({slug}) | Kalshi: {kt[:70]} ({tk}) | match {ov:.2f}")
+                except Exception as e:  # noqa: BLE001
+                    log(f"[events] {type(e).__name__}: {str(e)[:150]}")
             self.scan_once(pairs, log)
             time.sleep(0.2)
 

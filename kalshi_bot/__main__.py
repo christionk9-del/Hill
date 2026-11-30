@@ -233,7 +233,7 @@ def cmd_speedbot_report(a):
 def cmd_arb(a):
     from .arb import ArbBot, ArbConfig, PolyClient
     cfg = ArbConfig(live=a.live, min_edge=a.min_edge, max_contracts=a.max_contracts, max_cost=a.max_cost,
-                    crypto=not a.no_crypto, sports=not a.no_sports, include_live_games=a.live_games)
+                    crypto=a.crypto, sports=not a.no_sports, events=not a.no_events, include_live_games=a.live_games)
     kalshi = None
     if a.live:
         from .client import KalshiClient
@@ -288,7 +288,8 @@ def main():
     ar = sp.add_parser("arb", help="Kalshi <-> Polymarket US arbitrage (paper unless --live)")
     ar.add_argument("--live", action="store_true"); ar.add_argument("--minutes", type=float)
     ar.add_argument("--min-edge", type=float, default=0.01); ar.add_argument("--max-contracts", type=int, default=20)
-    ar.add_argument("--max-cost", type=float, default=20.0); ar.add_argument("--no-crypto", action="store_true")
+    ar.add_argument("--max-cost", type=float, default=20.0); ar.add_argument("--crypto", action="store_true", help="also scan 15-minute crypto Up/Down")
+    ar.add_argument("--no-events", action="store_true", help="skip the politics/culture review-only candidate scan")
     ar.add_argument("--no-sports", action="store_true"); ar.add_argument("--live-games", action="store_true")
     ar.set_defaults(f=cmd_arb)
     sp.add_parser("arb-report").set_defaults(f=cmd_arb_report)

@@ -65,3 +65,30 @@ def test_pm_order_body_uses_yes_price_for_no(monkeypatch):
     assert sent["json"]["price"]["value"] == "0.1700" and sent["json"]["intent"] == "ORDER_INTENT_BUY_SHORT"
     assert sent["json"]["tif"] == "TIME_IN_FORCE_FILL_OR_KILL" and "Idempotency-Key" in sent["headers"]
     assert sent["headers"]["X-PM-Access-Key"] == "kid"
+
+
+def test_generic_club_words_do_not_match():
+    lecce = {"name": "US Lecce", "abbreviation": "lec"}
+    assert arb.team_score("Lecce", lecce) == 1 + 2 or arb.team_score("Lecce", lecce) >= 1
+    assert arb.team_score("Atalanta BC", lecce) == 0            # "US"/"BC" must not link different clubs
+    assert arb.team_score("Sportivo San Lorenzo", {"name": "Sportivo Ameliano"}) == 0
+    assert arb.team_score("Real Madrid", {"name": "Real Sociedad"}) == 0
+
+
+def test_implausible_edge_is_flagged_as_suspect():
+    cfg = arb.ArbConfig(min_edge=0.01, min_profit=0.0, max_contracts=5, max_cost=100)
+    a = arb.Instrument("kalshi", "K", "yes", "A"); b = arb.Instrument("pm", "P", "no", "B")
+    fake = arb.price_pair("x", a, [arb.Level(0.20, 50)], b, [arb.Level(0.20, 50)], cfg)   # 60c edge
+    assert fake is not None and fake.suspect
+    real = arb.price_pair("x", a, [arb.Level(0.46, 50)], b, [arb.Level(0.50, 50)], cfg)   # about 1.7c edge after fees
+    assert real is not None and not real.suspect
+
+
+def test_event_title_overlap_is_strict():
+    assert arb.title_overlap("Will Kash Patel be out as FBI Director?", "Kash Patel out as FBI Director") > 0.7
+    assert arb.title_overlap("Prime Minister of Sweden after the next election", "Prime Minister of India after next general election") < 0.7
+
+
+def test_san_and_generic_words_never_match_us_teams():
+    sf = {"name": "San Francisco 49ers", "abbreviation": "sf", "alias": "49ers"}
+    assert arb.team_score("Sportivo San Lorenzo", sf) == 0
