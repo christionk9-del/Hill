@@ -1,0 +1,4 @@
+{"ticker": "XLF", "underlying_price": 56.45, "expiry": "2027-01-15", "today": "2026-12-04",
+ "short_strike": 54, "long_strike": 53, "short_bid": 0.59, "short_ask": 0.89, "long_bid": 0.26, "long_ask": 0.55,
+ "short_delta": -0.26, "vix": 21.67, "ret_5d": -0.0124, "open_positions": 0, "account_equity": 500,
+ "has_earnings_before_expiry": false}
