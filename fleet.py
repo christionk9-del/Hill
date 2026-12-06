@@ -8,6 +8,7 @@ new evaluation the next day, so the fleet always holds N accounts (evaluations +
 Rules modelled (generic 50K, adjust in RULES):
   evaluation: +$3,000 target, $2,000 end-of-day trailing drawdown that stops trailing at the
               starting balance, best day <= 50% of profit when passing.
+  static=True: the floor never moves (start - dd) in both phases, instead of trailing.
   funded:     $2,000 end-of-day trailing drawdown that locks at start + $100; a $1,000
               payout when the cycle has >= 5 trading days, cycle profit >= $1,000, best
               day <= 35% of cycle profit, and the balance after paying stays >= the buffer.
@@ -65,14 +66,14 @@ def simulate(P, N, stagger=1, rules=RULES, offset=0):
         x = P[:, t][:, None]
         ev, fu = phase == 1, phase == 2
         # evaluation day
-        floor = np.minimum(peak - r["dd"], 0.0)
+        floor = np.full_like(peak, -r["dd"]) if r.get("static") else np.minimum(peak - r["dd"], 0.0)
         b2 = np.where(ev, bal + x, bal)
         fail_e = ev & (b2 <= floor)
         best_e = np.where(ev, np.maximum(best, x), best)
         peak_e = np.where(ev, np.maximum(peak, b2), peak)
         pass_e = ev & ~fail_e & (b2 >= r["target"]) & (best_e <= r["eval_consistency"] * b2)
         # funded day
-        floor_f = np.minimum(peak - r["dd"], r["lock"])
+        floor_f = np.full_like(peak, -r["dd"]) if r.get("static") else np.minimum(peak - r["dd"], r["lock"])
         b3 = np.where(fu, bal + x, b2)
         blow = fu & (b3 <= floor_f)
         peak_f = np.where(fu, np.maximum(peak, b3), peak_e)
