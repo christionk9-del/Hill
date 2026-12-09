@@ -51,5 +51,7 @@ inputs and places exactly the orders the script prints. Account: Robinhood **578
 ## Rules the agent must not change
 - No orders other than those printed by `turtle_live.py`. No other symbols, accounts, or order types.
 - Do not edit `turtle_live.py` or `state.json` by hand. A halt needs the user.
-- Money added to the account is picked up automatically: the script sizes from buying power +
-  IBIT/BITI value, and resizes an open position every Friday.
+- Sizing: strategy equity = buying power + IBIT/BITI value, capped at `config.json`
+  `capital_cap` (+ the strategy's realized P&L) so other cash in the account is not used.
+  When the user adds money for the strategy, they raise `capital_cap`; the Friday rebalance
+  then resizes an open position. Change `capital_cap` only when the user asks.

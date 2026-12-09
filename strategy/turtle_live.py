@@ -13,13 +13,15 @@ Rules (decided once per trading day, ~3:45 PM ET, using the live IBIT price):
   - Weekly rebalance (each Friday, or the first run 8+ days after the last one): resize the open position
     to units x 1% of current equity / (N at entry / price), so added money is put to work at the
     entry's risk sizing. Trades under $1 skipped.
-Strategy equity = account buying power + IBIT/BITI market value (other holdings are ignored).
+Strategy equity = account buying power + IBIT/BITI market value (other holdings are ignored),
+capped at config.json "capital_cap" + the strategy's realized P&L, so other cash in the
+account is not swept in. Raise capital_cap when adding money for the strategy.
 
 Usage: python3 turtle_live.py inputs.json [--state state.json] [--dry-run]
 Prints a JSON decision: {"action": ..., "orders": [...], ...}. Without --dry-run also writes
 state.pending.json; the caller renames it to state.json only after every order is accepted.
 """
-import argparse, json, sys
+import argparse, json, os, sys
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -86,6 +88,14 @@ def main():
     bp = float(inp["buying_power"])
     val_i, val_b = sh_i * px, sh_b * bpx
     equity = bp + val_i + val_b
+    try:
+        cap = json.load(open(os.path.join(os.path.dirname(os.path.abspath(a.state)), "config.json"))).get("capital_cap")
+    except FileNotFoundError:
+        cap = None
+    if cap is not None and equity > float(cap) + st.get("realized_pnl", 0):
+        # Only count this strategy's money: its positions plus cash up to the cap (+ its own realized P&L).
+        equity = float(cap) + st.get("realized_pnl", 0)
+        bp = max(0.0, min(bp, equity - val_i - val_b))
     unit = RISK * equity / (N / px)  # dollars per unit
 
     # --- reconcile state with broker positions (dust under $1 tolerated)
@@ -110,7 +120,9 @@ def main():
             orders.append({"symbol": "BITI", "side": "sell", "quantity": f"{sh_b:.6f}"})
             exited = True
         if exited:
-            st = {**EMPTY, "last_rebalance": st["last_rebalance"]}
+            cost = st.get("cost_basis", 0.0)
+            st = {**EMPTY, "last_rebalance": st["last_rebalance"],
+                  "realized_pnl": round(st.get("realized_pnl", 0) + cur_val - cost, 2)}
         else:
             adds = 0
             while st["units"] + adds < MAX_UNITS and (px - (st["last_add"] + side * 0.5 * N * (adds + 1))) * side >= 0:
@@ -121,6 +133,7 @@ def main():
                 if amt >= MIN_ORDER:
                     events.append(f"ADD {adds} unit(s) {sym} ${amt:.2f} (IBIT {px:.2f} moved >= 0.5N past {st['last_add']:.2f})")
                     orders.append({"symbol": sym, "side": "buy", "dollar_amount": f"{amt:.2f}"})
+                    st["cost_basis"] = st.get("cost_basis", 0.0) + amt
                     st["units"] += adds; st["last_add"] = px; st["stop"] = px - side * 2 * N
                 else:
                     events.append(f"ADD signal ({adds} unit(s)) skipped: no spare cash (buying power ${bp:.2f})")
@@ -132,9 +145,14 @@ def main():
                     amt = min(diff, bp * 0.99)
                     if amt >= MIN_ORDER:
                         orders.append({"symbol": sym, "side": "buy", "dollar_amount": f"{amt:.2f}"})
+                        st["cost_basis"] = st.get("cost_basis", 0.0) + amt
                 elif diff <= -MIN_ORDER:
                     q = min(cur_sh, -diff / (px if side > 0 else bpx))
                     orders.append({"symbol": sym, "side": "sell", "quantity": f"{q:.6f}"})
+                    # realize the trimmed slice's P&L, keep cost basis of the remainder
+                    frac = q / cur_sh if cur_sh else 0
+                    st["realized_pnl"] = round(st.get("realized_pnl", 0) + frac * (cur_val - st.get("cost_basis", 0.0)), 2)
+                    st["cost_basis"] = st.get("cost_basis", 0.0) * (1 - frac)
                 events.append(f"WEEKLY REBALANCE {sym}: {st['units']} unit(s) target ${target:.2f}, held ${cur_val:.2f}"
                               + ("" if orders else " (no trade, under $1)"))
                 st["last_rebalance"] = today.isoformat()
@@ -148,7 +166,7 @@ def main():
                 events.append(f"ENTER {'LONG' if new > 0 else 'SHORT'}: IBIT {px:.2f} {'>' if new > 0 else '<'} "
                               f"20d {'high' if new > 0 else 'low'} {hi20 if new > 0 else lo20:.2f}; buy {s2} ${amt:.2f}")
                 orders.append({"symbol": s2, "side": "buy", "dollar_amount": f"{amt:.2f}"})
-                st.update(side=new, units=1, last_add=px, stop=px - new * 2 * N,
+                st.update(side=new, units=1, last_add=px, stop=px - new * 2 * N, cost_basis=amt,
                           entry_date=today.isoformat(), last_rebalance=today.isoformat(), n_entry=N)
 
     out = {"action": "trade" if orders else "none", "orders": orders, "events": events or ["no signal"],

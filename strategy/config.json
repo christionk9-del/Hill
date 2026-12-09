@@ -1,0 +1,4 @@
+{
+  "capital_cap": 100,
+  "_note": "Most this strategy may treat as its equity (cash it can use + IBIT/BITI value). Raise it when you add money for the strategy. null = use all buying power in the account."
+}
