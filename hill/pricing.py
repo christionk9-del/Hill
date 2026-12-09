@@ -51,3 +51,35 @@ def spread_mid(S: float, k_short: float, k_long: float, T: float, iv_atm: float)
     ps = put_price(S, k_short, T, skewed_iv(iv_atm, S, k_short))
     pl = put_price(S, k_long, T, skewed_iv(iv_atm, S, k_long))
     return min(max(ps - pl, 0.0), k_short - k_long)
+
+
+# ---- calls (for call credit spreads) ----
+# Equity OTM calls trade well below ATM IV. Calibrated to the live XLF chain
+# (2026-12-08, S=56.37, 38 DTE): 58/59/60 calls at 15.7-16.0% IV vs ~22% ATM,
+# 59/60 call spread mid $0.155 (prior close $0.17).
+CALL_IV_FLOOR = 0.70   # OTM call IV as a fraction of the model ATM IV
+CALL_SKEW_SLOPE = 10.0  # how fast it falls to the floor per unit ln(K/S)
+
+
+def call_iv(iv_atm: float, S: float, K: float) -> float:
+    return iv_atm * max(CALL_IV_FLOOR, 1.0 - CALL_SKEW_SLOPE * max(0.0, log(K / S)))
+
+
+def call_price(S: float, K: float, T: float, iv: float, r: float = 0.03) -> float:
+    if T <= 0:
+        return max(S - K, 0.0)
+    return max(put_price(S, K, T, iv, r) + S - K * exp(-r * T), 0.0)
+
+
+def call_delta(S: float, K: float, T: float, iv: float, r: float = 0.03) -> float:
+    return put_delta(S, K, T, iv, r) + 1.0 if T > 0 else (1.0 if S > K else 0.0)
+
+
+def call_spread_mid(S: float, k_short: float, k_long: float, T: float, iv_atm: float) -> float:
+    cs = call_price(S, k_short, T, call_iv(iv_atm, S, k_short))
+    cl = call_price(S, k_long, T, call_iv(iv_atm, S, k_long))
+    return min(max(cs - cl, 0.0), k_long - k_short)
+
+
+def short_spread_mid(side: str, S, k_short, k_long, T, iv_atm):
+    return spread_mid(S, k_short, k_long, T, iv_atm) if side == "put" else call_spread_mid(S, k_short, k_long, T, iv_atm)

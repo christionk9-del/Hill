@@ -379,5 +379,251 @@
       "2025": 0.0,
       "2026": 0.0
     }
+  },
+  "CA. calls: plan as written": {
+    "trades": 0,
+    "win_rate": 0.0,
+    "avg_win": 0,
+    "avg_loss": 0.0,
+    "worst_trade": 0.0,
+    "net_pnl": 0.0,
+    "final_equity": 500.0,
+    "net_per_week": 0.0,
+    "cagr": 0.0,
+    "max_drawdown": 0.0,
+    "trades_per_month": 0.0,
+    "exits": {},
+    "paused_on": null,
+    "yearly_pnl": {
+      "2016": 0.0,
+      "2017": 0.0,
+      "2018": 0.0,
+      "2019": 0.0,
+      "2020": 0.0,
+      "2021": 0.0,
+      "2022": 0.0,
+      "2023": 0.0,
+      "2024": 0.0,
+      "2025": 0.0,
+      "2026": 0.0
+    }
+  },
+  "CB. calls: repaired 25-delta (pause at $425)": {
+    "trades": 5,
+    "win_rate": 0.0,
+    "avg_win": 0,
+    "avg_loss": -31.14,
+    "worst_trade": -60.89,
+    "net_pnl": -155.72,
+    "final_equity": 344.28,
+    "net_per_week": -0.28,
+    "cagr": -0.0341,
+    "max_drawdown": -0.311,
+    "trades_per_month": 0.04,
+    "exits": {
+      "stop": 5
+    },
+    "paused_on": "2016-03-11",
+    "yearly_pnl": {
+      "2016": -155.72,
+      "2017": 0.0,
+      "2018": 0.0,
+      "2019": 0.0,
+      "2020": 0.0,
+      "2021": 0.0,
+      "2022": 0.0,
+      "2023": 0.0,
+      "2024": 0.0,
+      "2025": 0.0,
+      "2026": 0.0
+    }
+  },
+  "CC. calls: repaired, no pause": {
+    "trades": 20,
+    "win_rate": 0.2,
+    "avg_win": 11.82,
+    "avg_loss": -31.66,
+    "worst_trade": -67.52,
+    "net_pnl": -459.33,
+    "final_equity": 40.67,
+    "net_per_week": -0.82,
+    "cagr": -0.208,
+    "max_drawdown": -0.919,
+    "trades_per_month": 0.15,
+    "exits": {
+      "stop": 16,
+      "profit": 4
+    },
+    "paused_on": null,
+    "yearly_pnl": {
+      "2016": -459.33,
+      "2017": 0.0,
+      "2018": 0.0,
+      "2019": 0.0,
+      "2020": 0.0,
+      "2021": 0.0,
+      "2022": 0.0,
+      "2023": 0.0,
+      "2024": 0.0,
+      "2025": 0.0,
+      "2026": 0.0
+    }
+  },
+  "CD. calls: CC + $0.01 slippage": {
+    "trades": 22,
+    "win_rate": 0.273,
+    "avg_win": 12.12,
+    "avg_loss": -33.26,
+    "worst_trade": -69.54,
+    "net_pnl": -459.5,
+    "final_equity": 40.5,
+    "net_per_week": -0.82,
+    "cagr": -0.2083,
+    "max_drawdown": -0.919,
+    "trades_per_month": 0.17,
+    "exits": {
+      "stop": 16,
+      "profit": 6
+    },
+    "paused_on": null,
+    "yearly_pnl": {
+      "2016": -422.83,
+      "2017": -1.31,
+      "2018": -35.36,
+      "2019": 0.0,
+      "2020": 0.0,
+      "2021": 0.0,
+      "2022": 0.0,
+      "2023": 0.0,
+      "2024": 0.0,
+      "2025": 0.0,
+      "2026": 0.0
+    }
+  },
+  "CE. calls: CC + perfect mid fills": {
+    "trades": 25,
+    "win_rate": 0.32,
+    "avg_win": 13.31,
+    "avg_loss": -31.39,
+    "worst_trade": -67.54,
+    "net_pnl": -427.18,
+    "final_equity": 72.82,
+    "net_per_week": -0.76,
+    "cagr": -0.1639,
+    "max_drawdown": -0.854,
+    "trades_per_month": 0.19,
+    "exits": {
+      "stop": 17,
+      "profit": 8
+    },
+    "paused_on": null,
+    "yearly_pnl": {
+      "2016": -427.18,
+      "2017": 0.0,
+      "2018": 0.0,
+      "2019": 0.0,
+      "2020": 0.0,
+      "2021": 0.0,
+      "2022": 0.0,
+      "2023": 0.0,
+      "2024": 0.0,
+      "2025": 0.0,
+      "2026": 0.0
+    }
+  },
+  "CF. calls: CE + premium 15% richer": {
+    "trades": 20,
+    "win_rate": 0.3,
+    "avg_win": 12.16,
+    "avg_loss": -36.25,
+    "worst_trade": -71.81,
+    "net_pnl": -434.57,
+    "final_equity": 65.43,
+    "net_per_week": -0.77,
+    "cagr": -0.1722,
+    "max_drawdown": -0.869,
+    "trades_per_month": 0.15,
+    "exits": {
+      "stop": 14,
+      "profit": 6
+    },
+    "paused_on": null,
+    "yearly_pnl": {
+      "2016": -434.57,
+      "2017": 0.0,
+      "2018": 0.0,
+      "2019": 0.0,
+      "2020": 0.0,
+      "2021": 0.0,
+      "2022": 0.0,
+      "2023": 0.0,
+      "2024": 0.0,
+      "2025": 0.0,
+      "2026": 0.0
+    }
+  },
+  "CI. calls: 16-delta, no pause": {
+    "trades": 45,
+    "win_rate": 0.378,
+    "avg_win": 5.41,
+    "avg_loss": -18.82,
+    "worst_trade": -44.48,
+    "net_pnl": -435.0,
+    "final_equity": 65.0,
+    "net_per_week": -0.77,
+    "cagr": -0.1727,
+    "max_drawdown": -0.87,
+    "trades_per_month": 0.35,
+    "exits": {
+      "stop": 26,
+      "profit": 17,
+      "time": 2
+    },
+    "paused_on": null,
+    "yearly_pnl": {
+      "2016": -318.41,
+      "2017": -116.59,
+      "2018": 0.0,
+      "2019": 0.0,
+      "2020": 0.0,
+      "2021": 0.0,
+      "2022": 0.0,
+      "2023": 0.0,
+      "2024": 0.0,
+      "2025": 0.0,
+      "2026": 0.0
+    }
+  },
+  "CK. calls: XLF only, $0.01 slip, no pause": {
+    "trades": 72,
+    "win_rate": 0.514,
+    "avg_win": 6.71,
+    "avg_loss": -19.56,
+    "worst_trade": -70.05,
+    "net_pnl": -436.46,
+    "final_equity": 63.54,
+    "net_per_week": -0.78,
+    "cagr": -0.1745,
+    "max_drawdown": -0.873,
+    "trades_per_month": 0.56,
+    "exits": {
+      "profit": 36,
+      "stop": 34,
+      "time": 2
+    },
+    "paused_on": null,
+    "yearly_pnl": {
+      "2016": -105.8,
+      "2017": -84.68,
+      "2018": 21.96,
+      "2019": -136.86,
+      "2020": -131.08,
+      "2021": 0.0,
+      "2022": 0.0,
+      "2023": 0.0,
+      "2024": 0.0,
+      "2025": 0.0,
+      "2026": 0.0
+    }
   }
 }

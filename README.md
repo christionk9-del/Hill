@@ -1,4 +1,4 @@
-# Hill: backtests of the $500 theta-gang plan (put credit spreads and cash-secured puts)
+# Hill: backtests of the $500 theta-gang plan (put spreads, call spreads, cash-secured puts)
 
 Information only, not financial advice. No orders are placed by anything in this repo.
 
@@ -13,6 +13,43 @@ Information only, not financial advice. No orders are placed by anything in this
 
 The underlying math: a win nets about $7-9, a stop costs about $16-24, and you need to win about 70-75% of trades to break even. The model already prices in a volatility risk premium (modelled IV averaged about 20% above the volatility that followed on every ticker). On $0.15-0.20 credits, that edge is only about a cent or two per share, the same size as normal fills and fees.
 
+
+## Call credit spreads (bear call spreads)
+
+These use the same rules as the put spreads, mirrored: the short call sits about 25 delta above the price, the long call $1 higher, and entries are skipped after a 5-day *rally* of 5% or more. Call prices were recalibrated to the live XLF chain on 2026-12-08. Out-of-the-money calls traded at about 16% IV against about 22% at the money, and the 59/60 call spread was $0.155-0.17 (the model gives $0.166).
+
+| Scenario | Trades | Win rate | Avg win | Avg loss | Net P&L | Max drawdown |
+|---|---|---|---|---|---|---|
+| plan as written | 0 | 0% | $0.00 | -$0.00 | $0 | 0% |
+| repaired 25-delta (pause at $425) | 5 | 0% | $0.00 | -$31.14 | -$156 | -31% |
+| repaired, no pause | 20 | 20% | $11.82 | -$31.66 | -$459 | -92% |
+| CC + $0.01 slippage | 22 | 27% | $12.12 | -$33.26 | -$460 | -92% |
+| CC + perfect mid fills | 25 | 32% | $13.31 | -$31.39 | -$427 | -85% |
+| CE + premium 15% richer | 20 | 30% | $12.16 | -$36.25 | -$435 | -87% |
+| 16-delta, no pause | 45 | 38% | $5.41 | -$18.82 | -$435 | -87% |
+| XLF only, $0.01 slip, no pause | 72 | 51% | $6.71 | -$19.56 | -$436 | -87% |
+
+Fresh $500 every January 1:
+
+| Year | Repaired, $0.02 slip | $0.01 slip | Perfect fills | XLF only |
+|---|---|---|---|---|
+| 2016 | -$459 | -$423 | -$427 | -$106 |
+| 2017 | -$455 | -$432 | -$429 | -$85 |
+| 2018 | -$434 | -$444 | -$427 | +$22 |
+| 2019 | -$424 | -$432 | -$426 | -$137 |
+| 2020 | -$429 | -$488 | -$261 | -$123 |
+| 2021 | -$426 | -$456 | -$451 | -$105 |
+| 2022 | -$458 | -$382 | -$312 | -$181 |
+| 2023 | -$439 | -$427 | -$455 | -$250 |
+| 2024 | -$294 | -$293 | -$285 | -$343 |
+| 2025 | -$426 | -$449 | -$453 | -$279 |
+| 2026 | -$449 | -$450 | -$440 | -$313 |
+
+**Call credit spreads are worse than put credit spreads, and lost money in every test.**
+- **Calls pay less.** Equity call skew means out-of-the-money calls carry less volatility premium than puts. A 25-delta $1-wide call spread pays about $0.12-0.17.
+- **The trend works against you.** These ETFs drift up, so the short call is tested often. Most stops came from a 1-4% rally within days.
+- **Changing the stop doesn't save it.** Without a stop, the win rate rises to 63-73% but losses grow to $33-43 each. That still lost about $430-470 of $500, even with perfect mid fills (`stop_multiple` 3x or none, tested ad hoc).
+- **Ranking for small accounts:** cash-secured puts/wheel (profitable, but behind SPY) > put credit spreads (about breakeven before costs, negative after) > call credit spreads (negative in every year tested).
 
 ## Cash-secured puts (the strategy actually being run)
 

@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .pricing import put_delta, skewed_iv, spread_mid
+from .pricing import call_delta, call_iv, put_delta, short_spread_mid, skewed_iv
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 REPORTS = Path(__file__).resolve().parent.parent / "reports"
@@ -22,6 +22,7 @@ REPORTS = Path(__file__).resolve().parent.parent / "reports"
 
 @dataclass(frozen=True)
 class Config:
+    side: str = "put"                    # "put" = bull put spread, "call" = bear call spread
     tickers: tuple = ("XLF", "SLV", "XLE", "XLU", "XOP", "EWZ")
     start_equity: float = 500.0
     min_price: float = 20.0
@@ -134,8 +135,8 @@ def run(c: Config, mk=None, idx=None, keep_trades=False):
             S = _raw_path_price(row, p)
             dte = (p.expiry - today).days
             T = max(dte, 0) / 365
-            mid = spread_mid(S, p.k_short, p.k_long, T, row.iv_atm * c.iv_scale)
-            buyback = min(mid + c.slippage, p.k_short - p.k_long)
+            mid = short_spread_mid(c.side, S, p.k_short, p.k_long, T, row.iv_atm * c.iv_scale)
+            buyback = min(mid + c.slippage, abs(p.k_short - p.k_long))
             reason = None
             target = c.take_profit if dte > c.late_dte else min(c.take_profit, c.late_take_profit)
             if buyback <= p.credit * (1 - target):
@@ -160,7 +161,7 @@ def run(c: Config, mk=None, idx=None, keep_trades=False):
         for p in open_pos:
             row = mk[p.ticker].loc[d]
             S = _raw_path_price(row, p)
-            mid = spread_mid(S, p.k_short, p.k_long, (p.expiry - today).days / 365, row.iv_atm * c.iv_scale)
+            mid = short_spread_mid(c.side, S, p.k_short, p.k_long, (p.expiry - today).days / 365, row.iv_atm * c.iv_scale)
             mtm += (p.credit - mid) * 100
         curve.append((d, equity, equity + mtm))
         if equity < c.pause_equity:
@@ -188,17 +189,23 @@ def run(c: Config, mk=None, idx=None, keep_trades=False):
                 continue
             row = mk[t].loc[d]
             S = row.raw
-            if not (c.min_price <= S <= c.max_price) or row.ret5 <= c.selloff_5d:
+            chase = row.ret5 <= c.selloff_5d if c.side == "put" else row.ret5 >= -c.selloff_5d
+            if not (c.min_price <= S <= c.max_price) or chase:
                 continue
             iv = row.iv_atm * c.iv_scale
-            ks = np.arange(np.floor(S * 0.70), np.floor(S) + c.strike_step, c.strike_step)
-            cand = [(abs(-put_delta(S, k, T, skewed_iv(iv, S, k)) - tgt), k) for k in ks]
+            if c.side == "put":
+                ks = np.arange(np.floor(S * 0.70), np.floor(S) + c.strike_step, c.strike_step)
+                dfun = lambda k: -put_delta(S, k, T, skewed_iv(iv, S, k))
+            else:
+                ks = np.arange(np.ceil(S), np.ceil(S * 1.30) + c.strike_step, c.strike_step)
+                dfun = lambda k: call_delta(S, k, T, call_iv(iv, S, k))
+            cand = [(abs(dfun(k) - tgt), k) for k in ks]
             dist, k_s = min(cand)
-            dlt = -put_delta(S, k_s, T, skewed_iv(iv, S, k_s))
+            dlt = dfun(k_s)
             if not (lo <= dlt <= hi):
                 continue
-            k_l = k_s - c.width
-            credit = spread_mid(S, k_s, k_l, T, iv) - c.slippage
+            k_l = k_s - c.width if c.side == "put" else k_s + c.width
+            credit = short_spread_mid(c.side, S, k_s, k_l, T, iv) - c.slippage
             ml = (c.width - credit) * 100 + 2 * _cost(c)
             if credit < c.min_credit or ml > c.max_loss:
                 continue
@@ -261,6 +268,15 @@ SCENARIOS = {
     "J. near-ATM 45-delta, credit>=0.30, no pause": {**NOPAUSE, "target_delta": 0.45, "delta_band": (0.40, 0.50), "high_vix_delta": 0.38, "max_loss": 75.0},
     "K. XLF only, $0.01 slip, no pause": {**REPAIRED, **NOPAUSE, "slippage": 0.01, "tickers": ("XLF",)},
     "L. no 2x stop, no pause": {**REPAIRED, **NOPAUSE, "stop_multiple": 99.0},
+    # ---- call credit spreads (bear call spreads), same rules mirrored ----
+    "CA. calls: plan as written": {"side": "call"},
+    "CB. calls: repaired 25-delta (pause at $425)": {"side": "call", **REPAIRED},
+    "CC. calls: repaired, no pause": {"side": "call", **REPAIRED, **NOPAUSE},
+    "CD. calls: CC + $0.01 slippage": {"side": "call", **REPAIRED, **NOPAUSE, "slippage": 0.01},
+    "CE. calls: CC + perfect mid fills": {"side": "call", **REPAIRED, **NOPAUSE, "slippage": 0.0},
+    "CF. calls: CE + premium 15% richer": {"side": "call", **REPAIRED, **NOPAUSE, "slippage": 0.0, "iv_scale": 1.15},
+    "CI. calls: 16-delta, no pause": {"side": "call", **REPAIRED, **NOPAUSE, "target_delta": 0.16, "delta_band": (0.12, 0.20), "high_vix_delta": 0.12},
+    "CK. calls: XLF only, $0.01 slip, no pause": {"side": "call", **REPAIRED, **NOPAUSE, "slippage": 0.01, "tickers": ("XLF",)},
 }
 
 
