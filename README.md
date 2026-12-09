@@ -51,6 +51,35 @@ Fresh $500 every January 1:
 - **Changing the stop doesn't save it.** Without a stop, the win rate rises to 63-73% but losses grow to $33-43 each. That still lost about $430-470 of $500, even with perfect mid fills (`stop_multiple` 3x or none, tested ad hoc).
 - **Ranking for small accounts:** cash-secured puts/wheel (profitable, but behind SPY) > put credit spreads (about breakeven before costs, negative after) > call credit spreads (negative in every year tested).
 
+## On/off regime switching: puts in uptrends, calls in downtrends
+
+`python -m hill.regime`. "Uptrend" means the close is above its 50- or 200-day average (per ticker), or SPY is above its 200-day average (whole market). In a downtrend the system either sells call spreads or sits out. The test runs from 2016-11 (after the 200-day warm-up), with a fresh $500 every year from 2017 to 2026.
+
+| System ($500, $1-wide spreads) | $0.01 slip: avg fresh year | Perfect fills: avg fresh year | Perfect fills: positive years |
+|---|---|---|---|
+| always puts | -$85 | -$17 | 4/10 |
+| always calls | -$425 | -$394 | 0/10 |
+| switch: puts/calls by ticker 200d | -$250 | -$182 | 2/10 |
+| switch: puts/calls by ticker 50d | -$257 | -$200 | 1/10 |
+| switch: puts/calls by SPY 200d | -$134 | -$60 | 3/10 |
+| puts in uptrend only (ticker 200d) | -$76 | -$14 | 3/10 |
+| puts in uptrend only (ticker 50d) | -$70 | -$8 | 5/10 |
+| puts in uptrend only (SPY 200d) | -$73 | -$12 | 4/10 |
+
+Cash-secured puts with the same trend filter (no calls, because naked calls aren't allowed; in a downtrend it sits in cash):
+
+| Account | Always sell puts (wheel) | Uptrend only: ticker 200d | Uptrend only: ticker 50d | Uptrend only: SPY 200d | SPY buy-and-hold |
+|---|---|---|---|---|---|
+| $500 | 8.9%/yr, DD -38% | 5.7%/yr, DD -21% | 7.1%/yr, DD -44% | 6.7%/yr, DD -40% | 13.1%/yr, DD -34% |
+| $5,000 | 5.4%/yr, DD -47% | 6.4%/yr, DD -32% | 5.8%/yr, DD -46% | 4.4%/yr, DD -48% | 13.1%/yr, DD -34% |
+| $25,000 | 7.9%/yr, DD -36% | 5.7%/yr, DD -36% | 6.8%/yr, DD -37% | 7.2%/yr, DD -36% | 13.1%/yr, DD -34% |
+
+**Switching to calls in downtrends made results worse every time.**
+- **Trend signals lag.** By the time a ticker is below its 200-day average, much of the drop is over. What often comes next is a sharp rebound rally, and that is what hits short calls. Each switch system lost more than simply always selling puts.
+- **Calls are the weaker side either way.** OTM call premium is thin (call skew), so the downtrend leg starts with smaller credits.
+- **Sitting out downtrends helps spreads a little but doesn't fix them.** With perfect fills, the average fresh year improved from -$17 to about -$8 to -$14. With realistic fills it stays clearly negative.
+- **For cash-secured puts the filter is mixed and mostly hurts.** It cut returns at $500 and $25,000, because idle cash earns nothing in the model and you miss the high-premium rebound months. It only helped at $5,000, mainly by reducing the drawdown with the ticker 200-day version. No single filter won across account sizes, which points to noise rather than edge.
+
 ## Cash-secured puts (the strategy actually being run)
 
 `python -m hill.csp`. Each day, while cash allows, it sells one put per ticker at about 30 delta, on the monthly expiry 30-45 days out. Each put is fully cash-secured, and one name can use at most 50% of the account once the account is $2,000 or more. If a put is assigned, it either holds the shares and sells covered calls at or above the net cost basis ("wheel"), or sells the shares immediately. Universe: XLF, SLV, XLE, XLU, XOP, EWZ, KRE, IWM, SPY, NOK, F, SOFI, AAL, T, PFE, INTC. Same option-price model and $0.02 slippage as above. Robinhood daily data, 2016-03 to 2026-12.

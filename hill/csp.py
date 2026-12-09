@@ -36,6 +36,7 @@ class CSPConfig:
     dte_max: int = 45
     take_profit: float | None = 0.50      # None = hold to expiry
     on_assign: str = "wheel"              # "wheel" or "sell"
+    regime: str | None = None             # only sell new puts in an uptrend: "sma50", "sma200", "spy200"
     max_per_ticker_pct: float = 0.50      # max share of capital in one name
     min_premium: float = 0.05             # per share, after slippage
     slippage: float = 0.02                # per contract side vs model mid
@@ -59,6 +60,9 @@ def load(tickers):
         out["adj"], out["raw"] = df.close, df.raw_close
         out["iv"] = 0.5 * (vix.reindex(df.index).ffill() / 100 * k) + 0.5 * ret.rolling(20).std() * np.sqrt(252) * 1.10
         mk[t] = out.dropna()
+        for n in (50, 200):
+            mk[t][f"bull{n}"] = (df.close > df.close.rolling(n).mean()).where(df.close.rolling(n).count() == n).reindex(mk[t].index)
+        mk[t]["spy_bull200"] = (spy.close > spy.close.rolling(200).mean()).where(spy.close.rolling(200).count() == 200).reindex(mk[t].index)
     return mk, spy.index
 
 
@@ -170,6 +174,8 @@ def run(c: CSPConfig, mk, days):
         cands = []
         for t in c.tickers:
             if t in puts or t in shares or t not in live:
+                continue
+            if c.regime and mk[t].loc[d, {"sma50": "bull50", "sma200": "bull200", "spy200": "spy_bull200"}[c.regime]] != True:  # NaN (warm-up) or False -> skip
                 continue
             row = mk[t].loc[d]; S = row.raw; iv = row.iv * c.iv_scale; st = step(S)
             ks = np.arange(max(st, np.floor(S * 0.6 / st) * st), np.floor(S / st) * st + st / 2, st)

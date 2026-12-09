@@ -23,6 +23,8 @@ REPORTS = Path(__file__).resolve().parent.parent / "reports"
 @dataclass(frozen=True)
 class Config:
     side: str = "put"                    # "put" = bull put spread, "call" = bear call spread
+    regime: str | None = None             # None, "sma50", "sma200" (per ticker) or "spy200" (market)
+    bear_action: str = "call"             # in a downtrend: "call" spreads or "none" (sit out)
     tickers: tuple = ("XLF", "SLV", "XLE", "XLU", "XOP", "EWZ")
     start_equity: float = 500.0
     min_price: float = 20.0
@@ -88,6 +90,9 @@ def load_market(tickers):
         out["vix"] = vix.reindex(df.index).ffill()
         out["iv_atm"] = 0.5 * (out.vix / 100 * k) + 0.5 * (rv20 * 1.10)
         mk[t] = out.dropna()
+        for n in (50, 200):  # trend columns; NaN during warm-up (start regime runs after 2016-10)
+            mk[t][f"bull{n}"] = (df.close > df.close.rolling(n).mean()).where(df.close.rolling(n).count() == n).reindex(mk[t].index)
+        mk[t]["spy_bull200"] = (spy.close > spy.close.rolling(200).mean()).where(spy.close.rolling(200).count() == 200).reindex(mk[t].index)
     idx = sorted(set.intersection(*[set(v.index) for v in mk.values()]))
     return {t: v.reindex(idx) for t, v in mk.items()}, pd.DatetimeIndex(idx)
 
@@ -105,6 +110,7 @@ class Position:
     max_loss: float
     vix_entry: float
     delta_entry: float
+    side: str = "put"
 
 
 def _raw_path_price(row, pos: Position) -> float:
@@ -135,7 +141,7 @@ def run(c: Config, mk=None, idx=None, keep_trades=False):
             S = _raw_path_price(row, p)
             dte = (p.expiry - today).days
             T = max(dte, 0) / 365
-            mid = short_spread_mid(c.side, S, p.k_short, p.k_long, T, row.iv_atm * c.iv_scale)
+            mid = short_spread_mid(p.side, S, p.k_short, p.k_long, T, row.iv_atm * c.iv_scale)
             buyback = min(mid + c.slippage, abs(p.k_short - p.k_long))
             reason = None
             target = c.take_profit if dte > c.late_dte else min(c.take_profit, c.late_take_profit)
@@ -161,7 +167,7 @@ def run(c: Config, mk=None, idx=None, keep_trades=False):
         for p in open_pos:
             row = mk[p.ticker].loc[d]
             S = _raw_path_price(row, p)
-            mid = short_spread_mid(c.side, S, p.k_short, p.k_long, (p.expiry - today).days / 365, row.iv_atm * c.iv_scale)
+            mid = short_spread_mid(p.side, S, p.k_short, p.k_long, (p.expiry - today).days / 365, row.iv_atm * c.iv_scale)
             mtm += (p.credit - mid) * 100
         curve.append((d, equity, equity + mtm))
         if equity < c.pause_equity:
@@ -189,11 +195,20 @@ def run(c: Config, mk=None, idx=None, keep_trades=False):
                 continue
             row = mk[t].loc[d]
             S = row.raw
-            chase = row.ret5 <= c.selloff_5d if c.side == "put" else row.ret5 >= -c.selloff_5d
+            if c.regime is None:
+                side = c.side
+            else:
+                bull = row[{"sma50": "bull50", "sma200": "bull200", "spy200": "spy_bull200"}[c.regime]]
+                if pd.isna(bull):
+                    continue
+                side = "put" if bull else c.bear_action
+                if side == "none":
+                    continue
+            chase = row.ret5 <= c.selloff_5d if side == "put" else row.ret5 >= -c.selloff_5d
             if not (c.min_price <= S <= c.max_price) or chase:
                 continue
             iv = row.iv_atm * c.iv_scale
-            if c.side == "put":
+            if side == "put":
                 ks = np.arange(np.floor(S * 0.70), np.floor(S) + c.strike_step, c.strike_step)
                 dfun = lambda k: -put_delta(S, k, T, skewed_iv(iv, S, k))
             else:
@@ -204,14 +219,14 @@ def run(c: Config, mk=None, idx=None, keep_trades=False):
             dlt = dfun(k_s)
             if not (lo <= dlt <= hi):
                 continue
-            k_l = k_s - c.width if c.side == "put" else k_s + c.width
-            credit = short_spread_mid(c.side, S, k_s, k_l, T, iv) - c.slippage
+            k_l = k_s - c.width if side == "put" else k_s + c.width
+            credit = short_spread_mid(side, S, k_s, k_l, T, iv) - c.slippage
             ml = (c.width - credit) * 100 + 2 * _cost(c)
             if credit < c.min_credit or ml > c.max_loss:
                 continue
             score = credit / c.width
             if best is None or score > best[0]:
-                best = (score, Position(t, d, exp, k_s, k_l, credit, row.adj, S, ml, vix, dlt))
+                best = (score, Position(t, d, exp, k_s, k_l, credit, row.adj, S, ml, vix, dlt, side))
         if best and best[1].max_loss + sum(p.max_loss for p in open_pos) <= equity:
             open_pos.append(best[1])
     return trades, pd.DataFrame(curve, columns=["date", "realized", "marked"]).set_index("date")
