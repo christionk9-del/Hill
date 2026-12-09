@@ -1,0 +1,298 @@
+<title>Alpha Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0a0a0b; --panel:#111113; --panel2:#16161a; --line:#26262b; --line2:#34343a;
+  --silver:#c9ccd1; --silver-dim:#8b8f96; --silver-faint:#5c6066; --white:#eceef1;
+  --gold:#d4af37; --gold-soft:#b8952a; --gold-glow:rgba(212,175,55,.14);
+  --up:#7fbf8e; --down:#d9776b;
+  --serif:"Cormorant Garamond",Georgia,serif; --sans:Inter,system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0a0a0b}}
+:root[data-theme="dark"]{--bg:#0a0a0b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--silver);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(1200px 500px at 85% -10%,rgba(212,175,55,.07),transparent 60%),radial-gradient(900px 400px at -10% 0%,rgba(201,204,209,.05),transparent 60%)}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 16px 60px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid var(--line);position:relative}
+header:after{content:"";position:absolute;left:0;bottom:-1px;width:140px;height:1px;background:linear-gradient(90deg,var(--gold),transparent)}
+.mark{font:600 34px/1 var(--serif);letter-spacing:.06em;color:var(--white)}
+.mark b{color:var(--gold);font-weight:600}
+.sub{color:var(--silver-dim);font-size:12.5px;letter-spacing:.04em;margin-top:6px}
+.stamp{text-align:right;font:12px/1.6 var(--mono);color:var(--silver-dim)}
+.stamp .live{display:inline-flex;align-items:center;gap:6px;color:var(--gold);text-transform:uppercase;letter-spacing:.14em;font-size:10.5px}
+.stamp .live:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--gold);box-shadow:0 0 8px var(--gold)}
+.label{font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--silver-faint)}
+h2{font:600 20px/1.2 var(--serif);letter-spacing:.04em;color:var(--white);margin:0}
+section{margin-top:28px}
+.sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:24px}
+.kpi{background:var(--panel);padding:16px 16px 14px}
+.kpi .v{font:500 24px/1.15 var(--mono);color:var(--white);margin-top:8px;letter-spacing:-.01em}
+.kpi .n{font-size:11.5px;color:var(--silver-dim);margin-top:4px}
+.kpi.hero{background:linear-gradient(180deg,#17150d,var(--panel));}
+.kpi.hero .v{color:var(--gold)}
+.desk{display:grid;grid-template-columns:repeat(8,1fr);gap:10px}
+.m{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--panel)}
+.m .v{white-space:nowrap;font:500 17px/1.2 var(--mono);color:var(--white);margin-top:6px}
+.up{color:var(--up)!important}.down{color:var(--down)!important}.gold{color:var(--gold)!important}
+.panel{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:16px}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--silver-dim)}
+.legend i{display:inline-block;width:18px;height:0;border-top:2px solid var(--gold);vertical-align:middle;margin-right:6px}
+.legend i.s{border-top:2px dashed var(--silver)}
+#chart{position:relative;height:280px}
+@media (max-width:560px){.m .v{font-size:15px}}
+#chart svg{width:100%;height:100%;display:block;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:#0c0c0e;border:1px solid var(--line2);border-radius:6px;padding:8px 10px;font:12px/1.5 var(--mono);color:var(--silver);white-space:nowrap;display:none;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.empty{display:flex;align-items:center;justify-content:center;height:100%;color:var(--silver-dim);font-size:13px;text-align:center;padding:0 16px}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{white-space:nowrap;font-weight:500;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--silver-faint);text-align:right;padding:0 10px 10px;border-bottom:1px solid var(--line)}
+.tbl td{white-space:nowrap;padding:11px 10px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--mono);color:var(--silver)}
+.tbl th:first-child,.tbl td:first-child{text-align:left;font-family:var(--sans)}
+.tbl tr:last-child td{border-bottom:none}
+.acct{color:var(--white);font-weight:500}
+.badge{display:inline-block;font:500 10.5px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;padding:5px 8px;border-radius:999px;border:1px solid var(--line2);color:var(--silver)}
+.badge.funded{border-color:var(--gold-soft);color:var(--gold);background:var(--gold-glow)}
+.badge.failed{border-color:#5a2c27;color:var(--down)}
+.bar{position:relative;height:6px;background:#1d1d21;border-radius:3px;overflow:hidden;min-width:90px}
+.bar span{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#8b8f96,#c9ccd1);border-radius:3px}
+.bar.g span{background:linear-gradient(90deg,var(--gold-soft),var(--gold))}
+.barcell{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.barcell small{color:var(--silver-dim);font-size:11px;min-width:58px;text-align:right}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.two{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+.foot{margin-top:28px;color:var(--silver-faint);font-size:12px;line-height:1.7;border-top:1px solid var(--line);padding-top:16px}
+.foot b{color:var(--silver-dim);font-weight:500}
+@media (max-width:980px){.kpis{grid-template-columns:repeat(3,1fr)}.desk{grid-template-columns:repeat(4,1fr)}.two{grid-template-columns:1fr}}
+@media (max-width:560px){.kpis{grid-template-columns:repeat(2,1fr)}.desk{grid-template-columns:repeat(2,1fr)}.mark{font-size:28px}.stamp{text-align:left}.kpi .v{font-size:20px}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <div class="mark">ALPHA <b>DESK</b></div>
+      <div class="sub">Paper forward test · 5 × Alpha Funded 50K · MNQ Donchian, 2 trades/day · 100% split</div>
+    </div>
+    <div class="stamp"><div class="live" id="status">Connecting</div><div id="asof">—</div></div>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi"><div class="label">Initial investment</div><div class="v" id="k-init">—</div><div class="n" id="k-init-n">4 challenges + 5 add-ons</div></div>
+    <div class="kpi"><div class="label">Total capital in</div><div class="v" id="k-cost">—</div><div class="n" id="k-cost-n">incl. re-buys</div></div>
+    <div class="kpi"><div class="label">Payouts received</div><div class="v" id="k-paid">—</div><div class="n" id="k-paid-n">0 withdrawals</div></div>
+    <div class="kpi hero"><div class="label">Net P&amp;L (cash)</div><div class="v" id="k-net">—</div><div class="n">payouts − capital in</div></div>
+    <div class="kpi hero"><div class="label">ROI</div><div class="v" id="k-roi">—</div><div class="n" id="k-roi-n">on capital in</div></div>
+    <div class="kpi"><div class="label">Open funded profit</div><div class="v" id="k-open">—</div><div class="n">payable at next window</div></div>
+  </div>
+
+  <section>
+    <div class="sec-head"><h2>Desk metrics</h2><span class="label">per 1 MNQ · strategy level</span></div>
+    <div class="desk" id="desk"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Equity</h2>
+      <div class="legend"><span><i></i>Strategy equity, 1 MNQ</span><span><i class="s"></i>Desk cash (payouts − capital)</span></div>
+    </div>
+    <div class="panel"><div id="chart"><div class="empty">Waiting for the first session.</div></div></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Accounts</h2><span class="label" id="phase-sum"></span></div>
+    <div class="panel scroll"><table class="tbl" id="accts"><thead><tr>
+      <th>Account</th><th>Phase</th><th>Size</th><th>Balance</th><th>Profit</th><th>Buffer to floor</th><th>Progress</th><th>Paid out</th><th>Resets</th>
+    </tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="two">
+    <div>
+      <div class="sec-head"><h2>Session log</h2><span class="label">most recent first</span></div>
+      <div class="panel scroll"><table class="tbl" id="days"><thead><tr><th>Date</th><th>Trades</th><th>Detail</th><th>P&amp;L / MNQ</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div>
+      <div class="sec-head"><h2>Cash ledger</h2><span class="label">events</span></div>
+      <div class="panel scroll"><table class="tbl" id="ledger"><thead><tr><th>Date</th><th>Account</th><th>Event</th><th>Amount</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <div class="foot">
+    <b>Paper simulation — no real orders.</b> Each session is traded by the live bot against a simulated broker on real Nasdaq-100 minute prices, then applied to five paper accounts.
+    Rules modeled: $4,000 challenge target, 3 minimum days, no consistency rule, static $5,000 max loss (floor $45,000), $1,500 daily loss limit fails the account.
+    Funded stage is <b>assumed</b> (not yet confirmed): same max loss, all profit paid every 10 funded trading days (min $500) at 100%, size moves to 2 MNQ after an account's first payout.
+    A failed account is re-bought next session for $361 ($289 + $72 add-on). Initial investment counts the add-on on all 5 accounts.
+  </div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const START = 50000, FLOOR = 45000, TARGET = 4000;
+const fmt = (x, d = 0) => (x < 0 ? "−$" : "$") + Math.abs(x).toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d});
+const sgn = (x, d = 0) => (x > 0 ? "+" : "") + fmt(x, d);
+const pct = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toFixed(1) + "%";
+const tone = (el, x) => { el.classList.remove("up", "down"); if (x > 0) el.classList.add("up"); else if (x < 0) el.classList.add("down"); };
+function td(text, cls) { const c = document.createElement("td"); c.textContent = text; if (cls) c.className = cls; return c; }
+const S = {meta: null, days: [], snaps: [], ledger: []};
+
+function render() {
+  const meta = S.meta || {};
+  const init = Number(meta.initial ?? 1516);
+  const last = S.snaps[S.snaps.length - 1];
+  const cost = last ? last.cost : init, paid = last ? last.paid : 0, open = last ? last.open_funded : 0;
+  const net = paid - cost, roi = net / cost;
+  $("k-init").textContent = fmt(init);
+  $("k-cost").textContent = fmt(cost);
+  $("k-paid").textContent = fmt(paid);
+  const accts = last ? JSON.parse(last.accounts) : [];
+  const npay = accts.reduce((s, a) => s + a.payouts, 0);
+  $("k-paid-n").textContent = npay + (npay === 1 ? " withdrawal" : " withdrawals");
+  $("k-net").textContent = sgn(net); tone($("k-net"), net);
+  $("k-roi").textContent = pct(roi); tone($("k-roi"), roi);
+  $("k-roi-n").textContent = "incl. open profit " + pct((net + open) / cost);
+  $("k-open").textContent = fmt(open);
+  $("asof").textContent = last ? "Session " + last.day_number + " · " + last.date : "Started " + (meta.start || "—") + " · first session posts after the close";
+
+  // desk metrics
+  const p = S.days.map(d => d.pnl);
+  const wins = p.filter(x => x > 0), losses = p.filter(x => x < 0);
+  const sum = a => a.reduce((s, x) => s + x, 0);
+  let eq = 0, pk = 0, mdd = 0; for (const x of p) { eq += x; pk = Math.max(pk, eq); mdd = Math.min(mdd, eq - pk); }
+  const mean = p.length ? sum(p) / p.length : 0;
+  const sd = p.length > 1 ? Math.sqrt(sum(p.map(x => (x - mean) ** 2)) / (p.length - 1)) : 0;
+  const trades = sum(S.days.map(d => d.trades));
+  const M = [
+    ["Sessions", String(p.length)],
+    ["Trades", String(trades)],
+    ["Day win rate", p.length ? Math.round(wins.length / p.length * 100) + "%" : "—"],
+    ["Profit factor", losses.length ? (sum(wins) / -sum(losses)).toFixed(2) : wins.length ? "∞" : "—"],
+    ["Avg day", p.length ? sgn(mean) : "—", mean],
+    ["Best / worst", p.length ? sgn(Math.max(...p)) + " / " + sgn(Math.min(...p)) : "—"],
+    ["Max drawdown", p.length ? fmt(mdd) : "—", mdd < 0 ? -1 : 0],
+    ["Sharpe (ann.)", sd > 0 ? (mean / sd * Math.sqrt(252)).toFixed(2) : "—"],
+  ];
+  const desk = $("desk"); desk.replaceChildren();
+  for (const [k, v, t] of M) {
+    const m = document.createElement("div"); m.className = "m";
+    const l = document.createElement("div"); l.className = "label"; l.textContent = k;
+    const val = document.createElement("div"); val.className = "v"; val.textContent = v; if (t !== undefined) tone(val, t);
+    m.append(l, val); desk.append(m);
+  }
+
+  // accounts
+  const tb = $("accts").tBodies[0]; tb.replaceChildren();
+  const rows = accts.length ? accts : Array.from({length: 5}, (_, i) => ({name: "Alpha " + (i + 1), phase: "Challenge", contracts: 1, balance: START, days: 0, since: 0, paid: 0, resets: 0}));
+  const ph = {};
+  for (const a of rows) {
+    ph[a.phase] = (ph[a.phase] || 0) + 1;
+    const tr = document.createElement("tr");
+    tr.append(td(a.name, "acct"));
+    const b = document.createElement("td"); const s = document.createElement("span");
+    s.className = "badge" + (a.phase === "Funded" ? " funded" : a.phase === "Failed" ? " failed" : ""); s.textContent = a.phase; b.append(s); tr.append(b);
+    tr.append(td(a.contracts + " MNQ"));
+    tr.append(td(fmt(a.balance)));
+    const pr = a.balance - START; const pc = td(sgn(pr)); tone(pc, pr); tr.append(pc);
+    const buf = Math.max(a.balance - FLOOR, 0);
+    tr.append(barCell(buf / 5000, fmt(buf), false));
+    if (a.phase === "Challenge") tr.append(barCell(Math.max(pr, 0) / TARGET, Math.round(Math.max(pr, 0) / TARGET * 100) + "% · d" + a.days, true));
+    else if (a.phase === "Funded") tr.append(barCell(a.since / 10, "payout in " + (10 - a.since) + "d", true));
+    else tr.append(td("re-buy next session"));
+    tr.append(td(fmt(a.paid))); tr.append(td(String(a.resets)));
+    tb.append(tr);
+  }
+  $("phase-sum").textContent = Object.entries(ph).map(([k, v]) => v + " " + k.toLowerCase()).join(" · ");
+
+  // session log
+  const dt = $("days").tBodies[0]; dt.replaceChildren();
+  if (!S.days.length) { const tr = document.createElement("tr"); const c = td("No sessions yet"); c.colSpan = 4; tr.append(c); dt.append(tr); }
+  for (const d of [...S.days].reverse()) {
+    const tr = document.createElement("tr");
+    let det = []; try { det = JSON.parse(d.detail || "[]"); } catch (e) {}
+    tr.append(td(d.date)); tr.append(td(String(d.trades)));
+    tr.append(td(det.map(t => (t.side === "long" ? "L " : "S ") + t.entry_time + "→" + t.exit_time + " " + (t.model_pts > 0 ? "+" : "") + t.model_pts).join("  ·  ") || "flat"));
+    const c = td(sgn(d.pnl, 2)); tone(c, d.pnl); tr.append(c); dt.append(tr);
+  }
+
+  // ledger
+  const lt = $("ledger").tBodies[0]; lt.replaceChildren();
+  const ev = [...S.ledger].reverse();
+  ev.push({date: meta.start || "—", account: "All 5", kind: "Purchase: 4 + 1 free, 5 × 100% add-on", amount: -init});
+  for (const e of ev) {
+    const tr = document.createElement("tr");
+    tr.append(td(e.date)); tr.append(td(e.account)); tr.append(td(e.kind));
+    const c = td(e.amount ? sgn(e.amount) : "—"); tone(c, e.amount); tr.append(c); lt.append(tr);
+  }
+  chart(init);
+}
+
+function barCell(frac, label, gold) {
+  const c = document.createElement("td"); const w = document.createElement("div"); w.className = "barcell";
+  const bar = document.createElement("div"); bar.className = "bar" + (gold ? " g" : "");
+  const s = document.createElement("span"); s.style.width = Math.max(0, Math.min(1, frac)) * 100 + "%"; bar.append(s);
+  const sm = document.createElement("small"); sm.textContent = label; w.append(bar, sm); c.append(w); return c;
+}
+
+function chart(init) {
+  const box = $("chart");
+  if (!S.days.length) { box.innerHTML = '<div class="empty">Waiting for the first session — results post after the 4:20 PM ET run.</div>'; return; }
+  const snapBy = Object.fromEntries(S.snaps.map(s => [s.date, s]));
+  let eq = 0, cash = -init;
+  const pts = [{date: "start", eq: 0, cash: -init}];
+  for (const d of S.days) { eq += d.pnl; const s = snapBy[d.date]; if (s) cash = s.net; pts.push({date: d.date, eq, cash, pnl: d.pnl}); }
+  const W = box.clientWidth || 800, H = 280, L = 64, R = 92, T = 14, B = 28;
+  const vals = pts.flatMap(p => [p.eq, p.cash]); let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const pad = (hi - lo) * 0.08 || 100; lo -= pad; hi += pad;
+  const x = i => L + (W - L - R) * (pts.length === 1 ? 0 : i / (pts.length - 1));
+  const y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const ticks = []; const step = niceStep((hi - lo) / 4); for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
+  const path = k => pts.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + "," + y(p[k]).toFixed(1)).join("");
+  const ns = "http://www.w3.org/2000/svg";
+  let svg = `<svg xmlns="${ns}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">`;
+  for (const v of ticks) svg += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? "#3a3a40" : "#1e1e22"}" stroke-width="1"/><text x="${L - 10}" y="${y(v) + 4}" fill="#5c6066" font-size="11" font-family="JetBrains Mono" text-anchor="end">${fmt(v)}</text>`;
+  const n = pts.length - 1;
+  svg += `<text x="${L}" y="${H - 8}" fill="#5c6066" font-size="11" font-family="JetBrains Mono">start</text><text x="${W - R}" y="${H - 8}" fill="#5c6066" font-size="11" font-family="JetBrains Mono" text-anchor="end">${pts[n].date}</text>`;
+  svg += `<path d="${path("eq")}L${x(n)},${y(0)}L${x(0)},${y(0)}Z" fill="rgba(212,175,55,.08)"/>`;
+  svg += `<path d="${path("cash")}" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-dasharray="5 4"/>`;
+  svg += `<path d="${path("eq")}" fill="none" stroke="#d4af37" stroke-width="2" stroke-linejoin="round"/>`;
+  svg += `<text x="${x(n) + 10}" y="${y(pts[n].eq) + 4}" fill="#eceef1" font-size="12" font-family="JetBrains Mono">${sgn(pts[n].eq)}</text>`;
+  svg += `<text x="${x(n) + 10}" y="${y(pts[n].cash) + 4 + (Math.abs(y(pts[n].cash) - y(pts[n].eq)) < 14 ? 14 : 0)}" fill="#8b8f96" font-size="12" font-family="JetBrains Mono">${sgn(pts[n].cash)}</text>`;
+  svg += `<line id="xh" y1="${T}" y2="${H - B}" stroke="#34343a" stroke-width="1" visibility="hidden"/><circle id="d1" r="4.5" fill="#d4af37" stroke="#111113" stroke-width="2" visibility="hidden"/><circle id="d2" r="4.5" fill="#c9ccd1" stroke="#111113" stroke-width="2" visibility="hidden"/>`;
+  svg += `<rect x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent" id="hit"/></svg>`;
+  box.innerHTML = svg;
+  const tip = $("tip"), hit = box.querySelector("#hit");
+  const hide = () => { tip.style.display = "none"; ["xh", "d1", "d2"].forEach(id => box.querySelector("#" + id).setAttribute("visibility", "hidden")); };
+  hit.addEventListener("pointermove", ev => {
+    const r = box.getBoundingClientRect(); const px = (ev.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(n, Math.round((px - L) / ((W - L - R) / Math.max(n, 1)))));
+    const p = pts[i];
+    const xh = box.querySelector("#xh"); xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i)); xh.setAttribute("visibility", "visible");
+    const d1 = box.querySelector("#d1"); d1.setAttribute("cx", x(i)); d1.setAttribute("cy", y(p.eq)); d1.setAttribute("visibility", "visible");
+    const d2 = box.querySelector("#d2"); d2.setAttribute("cx", x(i)); d2.setAttribute("cy", y(p.cash)); d2.setAttribute("visibility", "visible");
+    tip.textContent = "";
+    const lines = [p.date, "Strategy  " + sgn(p.eq), "Desk cash " + sgn(p.cash)]; if (p.pnl !== undefined) lines.push("Session   " + sgn(p.pnl, 2));
+    lines.forEach((t, k) => { const dv = document.createElement("div"); dv.textContent = t; if (!k) dv.style.color = "#d4af37"; tip.append(dv); });
+    tip.style.display = "block";
+    const tx = ev.clientX + 14 + tip.offsetWidth > innerWidth ? ev.clientX - tip.offsetWidth - 14 : ev.clientX + 14;
+    tip.style.left = tx + "px"; tip.style.top = (ev.clientY + scrollY - 10) + "px";
+  });
+  hit.addEventListener("pointerleave", hide);
+}
+function niceStep(raw) { const p = 10 ** Math.floor(Math.log10(raw || 1)); const f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
+
+render();
+addEventListener("resize", () => chart(Number((S.meta || {}).initial ?? 1516)));
+
+(async () => {
+  const timer = setTimeout(() => { $("status").textContent = "Offline"; }, 10000);
+  const db = await claude.use("db");
+  if (!db) { clearTimeout(timer); $("status").textContent = "Offline"; return; }
+  const ok = () => { clearTimeout(timer); $("status").textContent = "Live"; };
+  const err = () => { clearTimeout(timer); $("status").textContent = "Offline"; };
+  const rows = s => s.docs.map(d => d.data()).sort((a, b) => (a.date < b.date ? -1 : 1));
+  db.doc("data/alpha/meta/info").onSnapshot(s => { ok(); S.meta = s.exists ? s.data() : null; render(); }, err);
+  db.collection("data/alpha/days").onSnapshot(s => { ok(); S.days = rows(s); render(); }, err);
+  db.collection("data/alpha/snapshots").onSnapshot(s => { ok(); S.snaps = rows(s); render(); }, err);
+  db.collection("data/alpha/ledger").onSnapshot(s => { ok(); S.ledger = s.docs.map(d => ({...d.data(), _id: d.id})).sort((a, b) => (a._id < b._id ? -1 : 1)); render(); }, err);
+})();
+</script>

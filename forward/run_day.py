@@ -55,7 +55,7 @@ def read_bars(files):
     return out
 
 
-def trade_day(five, minutes, day):
+def trade_day(five, minutes, day, max_trades=None):
     """Run the bot on one simulated account; return (net $ for 1 contract, trades list)."""
     m = minutes[minutes.index.date == day].rename(columns={"open": "o", "high": "h", "low": "l", "close": "c"})
     hist = five[five.index.date < day]
@@ -66,6 +66,8 @@ def trade_day(five, minutes, day):
     log.setLevel(logging.WARNING)
     cfg = dict(accounts=["SIM-1"], dry_run=False, poll_seconds=20, entry_mode=ENTRY_MODE, contracts_per_account=1,
                daily_loss_limit=10**9, log_dir=os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs"), stop_file="/nonexistent/STOP")
+    if max_trades:
+        cfg["strategy"] = dict(max_trades=max_trades)
     bot = Bot(cfg, api, clock, log)
     bot.start()
     bot.run(until=pd.Timestamp(f"{day} 16:06", tz=NY).to_pydatetime())
