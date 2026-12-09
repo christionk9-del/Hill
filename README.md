@@ -1,4 +1,4 @@
-# Hill: backtest of the $500 theta-gang put-credit-spread plan
+# Hill: backtests of the $500 theta-gang plan (put credit spreads and cash-secured puts)
 
 Information only, not financial advice. No orders are placed by anything in this repo.
 
@@ -13,7 +13,51 @@ Information only, not financial advice. No orders are placed by anything in this
 
 The underlying math: a win nets about $7-9, a stop costs about $16-24, and you need to win about 70-75% of trades to break even. The model already prices in a volatility risk premium (modelled IV averaged about 20% above the volatility that followed on every ticker). On $0.15-0.20 credits, that edge is only about a cent or two per share, the same size as normal fills and fees.
 
-## Results (2016-03-01 to 2026-12-04, $500 start, daily closes)
+
+## Cash-secured puts (the strategy actually being run)
+
+`python -m hill.csp`. Each day, while cash allows, it sells one put per ticker at about 30 delta, on the monthly expiry 30-45 days out. Each put is fully cash-secured, and one name can use at most 50% of the account once the account is $2,000 or more. If a put is assigned, it either holds the shares and sells covered calls at or above the net cost basis ("wheel"), or sells the shares immediately. Universe: XLF, SLV, XLE, XLU, XOP, EWZ, KRE, IWM, SPY, NOK, F, SOFI, AAL, T, PFE, INTC. Same option-price model and $0.02 slippage as above. Robinhood daily data, 2016-03 to 2026-12.
+
+Net dollars per week (annual growth rate, max drawdown):
+
+| Account | Wheel, 30-delta, take profit at 50% | Same, sell shares if assigned | Wheel, hold to expiry | Wheel, 16-delta | Wheel, cash earns 4% | SPY buy-and-hold |
+|---|---|---|---|---|---|---|
+| $500 | $1.24/wk (8.4%/yr, DD -38%) | $0.30/wk (2.8%/yr, DD -40%) | $1.52/wk (9.7%/yr, DD -28%) | $1.18/wk (8.2%/yr, DD -33%) | $1.89/wk (11.2%/yr, DD -33%) | $2.38/wk (12.9%/yr, DD -34%) |
+| $2,000 | $5.62/wk (9.2%/yr, DD -33%) | $4.03/wk (7.3%/yr, DD -24%) | $5.92/wk (9.5%/yr, DD -32%) | $5.74/wk (9.3%/yr, DD -33%) | $7.67/wk (11.3%/yr, DD -29%) | $9.53/wk (12.9%/yr, DD -34%) |
+| $5,000 | $6.12/wk (5.0%/yr, DD -48%) | $3.59/wk (3.2%/yr, DD -38%) | $15.13/wk (9.7%/yr, DD -34%) | $15.95/wk (10.0%/yr, DD -42%) | $13.35/wk (8.9%/yr, DD -45%) | $23.82/wk (12.9%/yr, DD -34%) |
+| $10,000 | $26.99/wk (8.9%/yr, DD -44%) | $30.26/wk (9.7%/yr, DD -28%) | $36.15/wk (10.8%/yr, DD -42%) | $42.15/wk (11.9%/yr, DD -40%) | $38.87/wk (11.4%/yr, DD -43%) | $47.65/wk (12.9%/yr, DD -34%) |
+| $25,000 | $66.50/wk (8.9%/yr, DD -37%) | $46.47/wk (6.9%/yr, DD -33%) | $66.00/wk (8.8%/yr, DD -40%) | $60.17/wk (8.3%/yr, DD -40%) | $84.70/wk (10.4%/yr, DD -41%) | $119.12/wk (12.9%/yr, DD -34%) |
+
+Fresh start every January 1 (wheel, 30-delta, take profit at 50%), P&L for the year:
+
+| Year | $500 | $5,000 | $25,000 |
+|---|---|---|---|
+| 2016 | +$4 | +$131 | +$5,231 |
+| 2017 | +$40 | +$336 | +$3,500 |
+| 2018 | +$44 | -$271 | -$2,999 |
+| 2019 | -$70 | +$407 | +$4,032 |
+| 2020 | +$21 | -$100 | -$2,260 |
+| 2021 | +$98 | +$891 | +$5,412 |
+| 2022 | +$130 | -$1,314 | +$1,919 |
+| 2023 | -$21 | +$979 | +$3,294 |
+| 2024 | +$71 | +$366 | -$75 |
+| 2025 | +$69 | +$2,322 | +$7,027 |
+| 2026 | +$0 | -$1,412 | -$3,955 |
+
+**What it shows**
+- **Unlike the $1-wide spreads, cash-secured puts make money.** You are effectively long stock and get paid volatility premium on top. The wheel returned about 9% a year, beating buy-and-hold of the same tickers (equal weight, about 5.9% a year). It still trailed SPY's 12.9%, with drawdowns of 30-48% that are as deep as or deeper than SPY's 34%.
+- **$500 doesn't really work.** Only strikes of $5 or less fit. Over 10 years that meant NOK and SOFI, and every assignment was NOK, so it was a bet on a single stock. In 2026 nothing in the universe was under $5, so it placed zero trades. Today the only candidates are penny stocks.
+- **$100/week isn't reachable at this size.** At about 9% a year, $100/week ($5,200 a year) needs roughly **$55,000-60,000**. With $25,000 the median year made about $3,300 (~$63/week), and 4 of 11 years lost money (worst: -$3,955 in 2026).
+- **Results swing a lot between similar rule sets.** At $5,000, taking profit at 50% returned 5.0% a year and holding to expiry returned 9.7%. Differences that size come from which names happened to be assigned and when, not from a reliable edge. Don't tune rules to this table.
+- **Not modelled:**
+  - **Dividends.** Both the wheel and SPY are price-only, which understates both.
+  - **Earnings gaps.** Single stocks are priced with a market-wide volatility proxy, so earnings jumps are underpriced.
+  - **Early assignment.**
+  - **Hindsight in the ticker list.** The names were picked today. Several did badly (INTC, AAL, PFE), so the list doesn't simply flatter the result.
+
+`python -m hill.rules` also has `check_csp()` for a single live cash-secured put candidate. It checks that the cash covers the collateral, the 50%-per-name cap, the delta range and DTE. It also warns when one assignment would put the whole account into one stock.
+
+## Put-credit-spread results (2016-03-01 to 2026-12-04, $500 start, daily closes)
 
 | Scenario | Trades | Win rate | Avg win | Avg loss | Net P&L | Net $/week | Max drawdown |
 |---|---|---|---|---|---|---|---|

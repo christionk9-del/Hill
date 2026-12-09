@@ -68,5 +68,34 @@ def check(c: dict, cfg: Config = Config()) -> dict:
     }
 
 
+
+def check_csp(c: dict, delta_band=(0.20, 0.35), dte=(30, 45), max_ticker_pct=0.50) -> dict:
+    """Cash-secured put candidate. Fields: ticker, underlying_price, strike, bid,
+    ask, put_delta, expiry, today, free_cash, account_equity,
+    has_earnings_before_expiry."""
+    fails, notes = [], []
+    collateral = c["strike"] * 100
+    mid = (c["bid"] + c["ask"]) / 2
+    limit = round(mid - 0.01, 2)
+    d = (date.fromisoformat(c["expiry"]) - date.fromisoformat(c["today"])).days
+    if collateral > c["free_cash"]:
+        fails.append(f"needs ${collateral:.0f} cash, have ${c['free_cash']:.0f}")
+    if c["account_equity"] >= 2000 and collateral > c["account_equity"] * max_ticker_pct:
+        fails.append(f"${collateral:.0f} is over {max_ticker_pct:.0%} of the account in one name")
+    if not delta_band[0] <= abs(c["put_delta"]) <= delta_band[1]:
+        fails.append(f"delta {abs(c['put_delta']):.2f} outside {delta_band}")
+    if not dte[0] <= d <= dte[1]:
+        fails.append(f"DTE {d} outside {dte}")
+    if limit < 0.05:
+        fails.append("premium under $0.05")
+    if c.get("has_earnings_before_expiry"):
+        notes.append("earnings before expiry: only sell if you want the shares at this strike")
+    if collateral > c["account_equity"] * 0.9:
+        notes.append("one assignment puts ~all of the account in this one stock")
+    return {"pass": not fails, "fails": fails, "notes": notes, "limit_price": limit,
+            "collateral": collateral, "return_on_collateral": round(limit / c["strike"], 4),
+            "breakeven": round(c["strike"] - limit, 2), "take_profit_buyback": round(limit / 2, 2), "dte": d}
+
+
 if __name__ == "__main__":
     print(json.dumps(check(json.load(open(sys.argv[1]))), indent=2))
