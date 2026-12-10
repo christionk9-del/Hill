@@ -48,6 +48,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("inputs"); ap.add_argument("--state", default="state.json")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--add-units", type=int, default=0,
+                    help="one-time manual pyramid add of this many units to the open position (user request)")
     ap.add_argument("--enter", choices=["long", "short"],
                     help="one-time manual entry into a trend already under way (only when flat); "
                          "the trend must still be valid: no exit signal at today's price")
@@ -128,14 +130,20 @@ def main():
                   "realized_pnl": round(st.get("realized_pnl", 0) + cur_val - cost, 2)}
         else:
             adds = 0
-            while st["units"] + adds < MAX_UNITS and (px - (st["last_add"] + side * 0.5 * N * (adds + 1))) * side >= 0:
+            if a.add_units:
+                if st["units"] + a.add_units > MAX_UNITS:
+                    fail(f"manual add of {a.add_units} unit(s) would exceed {MAX_UNITS} units (have {st['units']})")
+                adds = a.add_units
+                events.append(f"MANUAL ADD of {adds} unit(s) (requested by user)")
+            while not a.add_units and st["units"] + adds < MAX_UNITS and (px - (st["last_add"] + side * 0.5 * N * (adds + 1))) * side >= 0:
                 adds += 1
             budget = min(bp * 0.99, equity - cur_val)
             if adds:
                 amt = min(adds * unit, budget)
                 want = adds * unit
                 if amt >= MIN_ORDER:
-                    events.append(f"ADD {adds} unit(s) {sym} ${amt:.2f} (IBIT {px:.2f} moved >= 0.5N past {st['last_add']:.2f})")
+                    events.append(f"ADD {adds} unit(s) {sym} ${amt:.2f} (IBIT {px:.2f}"
+                                  + (", manual)" if a.add_units else f" moved >= 0.5N past {st['last_add']:.2f})"))
                     orders.append({"symbol": sym, "side": "buy", "dollar_amount": f"{amt:.2f}"})
                     st["cost_basis"] = st.get("cost_basis", 0.0) + amt
                     st["units"] += adds; st["last_add"] = px; st["stop"] = px - side * 2 * N
