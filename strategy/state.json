@@ -1,9 +1,10 @@
 {
-  "side": 0,
-  "units": 0,
-  "stop": null,
-  "last_add": null,
-  "entry_date": null,
-  "last_rebalance": null,
-  "n_entry": null
+  "side": -1,
+  "units": 1,
+  "stop": 30.591369999999998,
+  "last_add": 26.87338,
+  "entry_date": "2026-12-10",
+  "last_rebalance": "2026-12-10",
+  "n_entry": 1.858994999999999,
+  "cost_basis": 14.455864593503486
 }

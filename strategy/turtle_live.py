@@ -48,6 +48,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("inputs"); ap.add_argument("--state", default="state.json")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--enter", choices=["long", "short"],
+                    help="one-time manual entry into a trend already under way (only when flat); "
+                         "the trend must still be valid: no exit signal at today's price")
     a = ap.parse_args()
     inp = json.load(open(a.inputs))
     try:
@@ -103,7 +106,7 @@ def main():
     if held != st["side"] or (val_i >= MIN_ORDER and val_b >= MIN_ORDER):
         fail(f"state side {st['side']} does not match broker (IBIT ${val_i:.2f}, BITI ${val_b:.2f}); fix manually")
 
-    orders, events = [], []
+    orders, events, signals = [], [], []
     side = st["side"]
     sym = "IBIT" if side > 0 else "BITI"
     cur_val = val_i if side > 0 else val_b
@@ -130,13 +133,19 @@ def main():
             budget = min(bp * 0.99, equity - cur_val)
             if adds:
                 amt = min(adds * unit, budget)
+                want = adds * unit
                 if amt >= MIN_ORDER:
                     events.append(f"ADD {adds} unit(s) {sym} ${amt:.2f} (IBIT {px:.2f} moved >= 0.5N past {st['last_add']:.2f})")
                     orders.append({"symbol": sym, "side": "buy", "dollar_amount": f"{amt:.2f}"})
                     st["cost_basis"] = st.get("cost_basis", 0.0) + amt
                     st["units"] += adds; st["last_add"] = px; st["stop"] = px - side * 2 * N
+                    if want - amt >= MIN_ORDER:
+                        signals.append(f"PYRAMID ADD only partly funded: bought ${amt:.2f} of ${want:.2f} {sym}. "
+                                       f"Deposit ~${want - amt:.2f} and raise capital_cap to top it up at the next Friday rebalance.")
                 else:
-                    events.append(f"ADD signal ({adds} unit(s)) skipped: no spare cash (buying power ${bp:.2f})")
+                    signals.append(f"PYRAMID ADD SIGNAL: add {adds} unit(s) = ${want:.2f} of {sym} (IBIT {px:.2f} moved >= 0.5N "
+                                   f"past {st['last_add']:.2f}) but no spare cash (buying power ${bp:.2f}). Deposit ~${want:.2f} and "
+                                   f"raise capital_cap; the add stays pending and fires on the next run with funds.")
             if not orders and rebalance_due(st["last_rebalance"], today):
                 n_entry = st.get("n_entry") or N
                 target = min(st["units"] * RISK * equity / (n_entry / px), equity)
@@ -159,17 +168,30 @@ def main():
 
     if st["side"] == 0 and not exited:
         new = 1 if px > hi20 else -1 if px < lo20 else 0
+        if a.enter and not new:
+            want_side = 1 if a.enter == "long" else -1
+            # still a valid trend: today's price has not hit that side's 10-day exit
+            if (want_side < 0 and px < hi10) or (want_side > 0 and px > lo10):
+                new = want_side
+                events.append(f"MANUAL ENTRY {a.enter.upper()} into existing trend (requested by user)")
+            else:
+                fail(f"manual {a.enter} entry refused: IBIT {px:.2f} is past the 10-day exit level")
         if new:
             s2 = "IBIT" if new > 0 else "BITI"
             amt = min(unit, equity, bp * 0.99)
+            if amt < MIN_ORDER:
+                signals.append(f"ENTRY SIGNAL {'LONG IBIT' if new > 0 else 'SHORT (buy BITI)'} at IBIT {px:.2f} but no spare cash "
+                               f"(buying power ${bp:.2f}). Deposit ~${unit:.2f} to take it.")
             if amt >= MIN_ORDER:
-                events.append(f"ENTER {'LONG' if new > 0 else 'SHORT'}: IBIT {px:.2f} {'>' if new > 0 else '<'} "
-                              f"20d {'high' if new > 0 else 'low'} {hi20 if new > 0 else lo20:.2f}; buy {s2} ${amt:.2f}")
+                why = ("manual entry, 10-day exit not hit" if a.enter else
+                       f"IBIT {px:.2f} {'>' if new > 0 else '<'} 20d {'high' if new > 0 else 'low'} {hi20 if new > 0 else lo20:.2f}")
+                events.append(f"ENTER {'LONG' if new > 0 else 'SHORT'} ({why}); buy {s2} ${amt:.2f}")
                 orders.append({"symbol": s2, "side": "buy", "dollar_amount": f"{amt:.2f}"})
                 st.update(side=new, units=1, last_add=px, stop=px - new * 2 * N, cost_basis=amt,
                           entry_date=today.isoformat(), last_rebalance=today.isoformat(), n_entry=N)
 
     out = {"action": "trade" if orders else "none", "orders": orders, "events": events or ["no signal"],
+           "signals": signals,
            "levels": {"ibit_price": px, "N": round(N, 4), "hi20": hi20, "lo20": lo20, "hi10": hi10, "lo10": lo10,
                       "stop": st["stop"], "next_add": (st["last_add"] + st["side"] * 0.5 * N) if st["side"] and st["units"] < MAX_UNITS else None},
            "equity": round(equity, 2), "unit_dollars": round(unit, 2), "state_after": st}

@@ -45,8 +45,17 @@ inputs and places exactly the orders the script prints. Account: Robinhood **578
    delete `state.pending.json`.
 8. **Log** one row in `strategy/log.md`: date, IBIT price, equity, action, orders, the script's
    `events`. Commit `strategy/` and push to `claude/affectionate-gauss-s9frww`.
-9. **Report** a short summary. Send a push notification only when an order was placed, or on a halt
-   or error.
+9. **Report** a short summary. If the script printed any `signals` (a pyramid add or entry it could
+   not fully fund), quote each one in full at the top of the summary. Send a push notification when
+   an order was placed, when there are `signals`, or on a halt or error.
+
+## Pyramiding and funding signals
+- Each 0.5N move in the trade's favour since the last add triggers one more unit (max 4).
+- If there is spare cash, the add is bought. If cash covers only part, the part is bought and a
+  `signal` says how much more to deposit. If there is no cash, nothing is bought, a `signal` says
+  how much to deposit, and the add stays pending: it fires on the next run that has the money.
+- `--enter long|short` is a one-time manual entry into a trend already under way. Use it only
+  when the user asks for it in their own words.
 
 ## Rules the agent must not change
 - No orders other than those printed by `turtle_live.py`. No other symbols, accounts, or order types.
