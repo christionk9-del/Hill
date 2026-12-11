@@ -1,0 +1,15 @@
+Windows Task Scheduler (run in an elevated Command Prompt, from the Hill folder).
+Task Scheduler uses the PC's local time. The times below assume the PC is set to US Eastern;
+otherwise convert 16:30 / 09:35 ET to your time zone. Holidays are skipped inside the bot.
+
+schtasks /Create /TN "Donchian signals" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 16:30 ^
+  /TR "powershell -NoProfile -ExecutionPolicy Bypass -File \"%CD%\scripts\run_bot.ps1\" -Mode signals"
+
+schtasks /Create /TN "Donchian orders" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 09:35 ^
+  /TR "powershell -NoProfile -ExecutionPolicy Bypass -File \"%CD%\scripts\run_bot.ps1\" -Mode paper"
+
+schtasks /Create /TN "Donchian keepalive" /SC WEEKLY /D SAT /ST 12:00 ^
+  /TR "powershell -NoProfile -ExecutionPolicy Bypass -File \"%CD%\scripts\run_bot.ps1\" -Mode keepalive"
+
+To go live later, change "-Mode paper" to "-Mode live" AND set LIVE_TRADING_CONFIRMED=yes in .env.
+To pause: create an empty file named KILL in the Hill folder, or set BOT_DISABLED=1.

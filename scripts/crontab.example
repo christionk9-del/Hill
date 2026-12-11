@@ -1,0 +1,12 @@
+# crontab -e   (times are US Eastern thanks to CRON_TZ; needs cronie / a cron that supports CRON_TZ.
+# If yours does not, convert to your machine's local time.)
+CRON_TZ=America/New_York
+
+# After the close: print signals and the orders that would be placed (no orders).
+30 16 * * 1-5  /path/to/Hill/scripts/run_bot.sh signals
+
+# Shortly after the open: the order job. Use "paper" first; switch to "live" only after you decide to.
+35 9 * * 1-5   /path/to/Hill/scripts/run_bot.sh paper
+
+# Weekly keep-alive (a 2FA token lapses after 15 days with no API calls).
+0 12 * * 6     cd /path/to/Hill && .venv/bin/python -m donchian --mode keepalive >> logs/cron.log 2>&1

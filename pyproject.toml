@@ -1,0 +1,8 @@
+[project]
+name = "donchian-webull-bot"
+version = "0.1.0"
+description = "Donchian 20/10 trend-following bot for a Webull individual margin account"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
