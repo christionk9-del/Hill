@@ -15,7 +15,17 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 SECTOR_ETFS = ("XLK", "XLF", "XLV", "XLY", "XLP", "XLE", "XLI", "XLB", "XLU", "XLRE", "XLC")
 # GDX (gold miners), SIL (silver miners), SOXL (3x leveraged semiconductors).
-DEFAULT_UNIVERSE = SECTOR_ETFS + ("GDX", "SIL", "SOXL")
+# Bearish exposure without shorting: buy inverse ETFs (still long only, no borrowing).
+# Each one maps to the fund it mirrors; the bot never holds both sides of a pair.
+# All are tradable and fractionable on Webull (checked Dec 2026). Factors: SOXS -3x, others -2x.
+INVERSE_PAIRS = {
+    "SOXS": "SOXL",   # Direxion Semiconductor Bear 3X
+    "DUST": "GDX",    # Direxion Gold Miners Bear 2X
+    "ERY": "XLE",     # Direxion Energy Bear 2X
+    "SKF": "XLF",     # ProShares UltraShort Financials
+    "REW": "XLK",     # ProShares UltraShort Technology
+}
+DEFAULT_UNIVERSE = SECTOR_ETFS + ("GDX", "SIL", "SOXL") + tuple(INVERSE_PAIRS)
 
 # Hosts from https://developer.webull.com/apis/llms.txt ("Base URLs").
 HOSTS = {
@@ -63,6 +73,7 @@ def _env_int(name: str, default: int) -> int:
 class Settings:
     # Strategy
     universe: tuple[str, ...] = DEFAULT_UNIVERSE
+    pairs: dict = field(default_factory=lambda: dict(INVERSE_PAIRS))  # fund -> opposite fund
     entry_lookback: int = 20
     exit_lookback: int = 10
     atr_period: int = 20
@@ -135,6 +146,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
     universe = os.environ.get("BOT_UNIVERSE", "").strip()
     if universe:
         s.universe = tuple(x.strip().upper() for x in universe.split(",") if x.strip())
+        s.pairs = {k: v for k, v in s.pairs.items() if k in s.universe and v in s.universe}
     s.max_positions = _env_int("BOT_MAX_POSITIONS", s.max_positions)
     s.per_order_cap_usd = _env_float("BOT_PER_ORDER_CAP_USD", s.per_order_cap_usd)
     s.max_invested_pct = _env_float("BOT_MAX_INVESTED_PCT", s.max_invested_pct)

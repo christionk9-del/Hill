@@ -142,3 +142,27 @@ def select_entries(ranked: list[str], held_after_exits: int, max_positions: int)
     """Take ranked entries while there are free slots."""
     free = max(0, max_positions - held_after_exits)
     return ranked[:free]
+
+
+def opposite(symbol: str, pairs: dict[str, str]) -> str | None:
+    """The other side of an inverse pair, in either direction."""
+    if symbol in pairs:
+        return pairs[symbol]
+    for inv, bull in pairs.items():
+        if bull == symbol:
+            return inv
+    return None
+
+
+def filter_pairs(ranked: list[str], held_after_exits: set[str], pairs: dict[str, str]) -> tuple[list[str], list[str]]:
+    """Drop entries whose opposite fund is held (and not exiting), or already chosen higher in the ranking.
+    Returns (kept, reasons)."""
+    kept, reasons, taken = [], [], set(held_after_exits)
+    for s in ranked:
+        o = opposite(s, pairs)
+        if o and o in taken:
+            reasons.append(f"{s}: breakout but its opposite fund {o} is held or chosen; not buying both sides")
+            continue
+        kept.append(s)
+        taken.add(s)
+    return kept, reasons

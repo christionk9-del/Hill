@@ -185,7 +185,7 @@ def main(argv=None) -> int:
     p.add_argument("--assume-cash", type=float, default=None, help="signals: ignore the broker, assume flat with this cash")
     p.add_argument("--dry-run", action="store_true", help="paper/live: never place orders")
     p.add_argument("--env", default="production", choices=["production", "sandbox"], help="keepalive/accounts: which keys")
-    p.add_argument("--universe", help="comma list overriding the fund list, or 'sectors' for the 11 XL funds only")
+    p.add_argument("--universe", help="comma list overriding the fund list, 'sectors' = the 11 XL funds only, 'no-inverse' = without inverse ETFs")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
 
@@ -197,7 +197,11 @@ def main(argv=None) -> int:
     if args.universe:
         from .config import SECTOR_ETFS
         u = args.universe.strip()
+        from .config import INVERSE_PAIRS
+        if u.lower() == "no-inverse":
+            u = ",".join(s for s in cfg.universe if s not in INVERSE_PAIRS)
         cfg.universe = SECTOR_ETFS if u.lower() == "sectors" else tuple(x.strip().upper() for x in u.split(",") if x.strip())
+        cfg.pairs = {k: v for k, v in cfg.pairs.items() if k in cfg.universe and v in cfg.universe}
     setup_logging(cfg.log_dir, secret_values(), args.verbose)
     try:
         if args.mode == "backtest":

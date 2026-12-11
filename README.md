@@ -11,7 +11,7 @@ runs as a dry run unless you explicitly turn trading on.
 
 | Rule | Definition |
 |---|---|
-| Universe | XLK XLF XLV XLY XLP XLE XLI XLB XLU XLRE XLC + GDX SIL SOXL (`BOT_UNIVERSE`, or `--universe`; `--universe sectors` = the 11 XL funds only) |
+| Universe | XLK XLF XLV XLY XLP XLE XLI XLB XLU XLRE XLC + GDX SIL SOXL + inverse SOXS DUST ERY SKF REW (`BOT_UNIVERSE`, or `--universe`; `sectors` = the 11 XL funds only, `no-inverse` = without inverse funds) |
 | Data | Webull daily bars, regular session (`RTH`), forward (split) adjusted |
 | 20-day high | highest high of the 20 sessions **before** the signal day |
 | 10-day low | lowest low of the 10 sessions **before** the signal day |
@@ -20,6 +20,7 @@ runs as a dry run unless you explicitly turn trading on.
 | Timing | signals after the close; orders at the next session's open |
 | Sizing | max 5 positions; each new one targets equity / 5, capped by settled cash, the $50 per-order cap, and the max-invested cap; orders under $5 are skipped |
 | Ranking | (close − 20-day high) / Wilder ATR(20), largest first |
+| Bearish side | no shorting: the bot *buys* inverse ETFs, which go through the same breakout rules. It never holds a fund and its inverse together (SOXS↔SOXL, DUST↔GDX, ERY↔XLE, SKF↔XLF, REW↔XLK) |
 
 ## What the Webull docs say (checked December 2026)
 
@@ -115,6 +116,17 @@ Times are US Eastern; the bot itself skips NYSE holidays and handles early close
 python -m pytest -q
 ```
 The tests use a fake broker and fake bars, and fail if anything opens a network connection.
+
+## Inverse ETFs (bearish exposure, still long only)
+
+Buying an inverse ETF profits when its index falls, with no borrowing and a loss capped at what you paid.
+Webull reports all five as tradable and fractionable (Dec 2026). Candidates left out: RXD, SDP, SIJ, SMN, SRS
+and SZK are not fractionable on Webull, so a $20 slot can't buy them; DUG duplicates ERY; JDST tracks junior gold
+miners rather than GDX; SH and PSQ are broad-market (−1×), which is easy to add via `BOT_UNIVERSE`. There is no
+fractionable inverse fund for silver miners (SIL).
+
+All five are leveraged (−2×, SOXS −3×) and reset daily, so they lose value in sideways markets. The 10-day-low
+exit usually limits how long they are held.
 
 ## Note on SOXL
 

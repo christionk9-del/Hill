@@ -18,7 +18,7 @@ import pandas as pd
 
 from .config import Settings
 from .portfolio import size_entries
-from .strategy import add_indicators, evaluate, select_entries
+from .strategy import add_indicators, evaluate, filter_pairs, select_entries
 
 
 @dataclass
@@ -182,7 +182,9 @@ def run_backtest(bars: dict[str, pd.DataFrame], cfg: Settings, start: date, end:
         exits = [s for s in sig.exits if s in pos]
         pending_exits = exits + [s for s in pending_exits if s not in exits]
         held_after = len(pos) - len(exits)
-        selected = select_entries([s for s in sig.entries if s not in pos], held_after, cfg.max_positions)
+        ranked, _ = filter_pairs([s for s in sig.entries if s not in pos], set(pos) - set(exits),
+                                 {k: v for k, v in cfg.pairs.items() if k in ind and v in ind})
+        selected = select_entries(ranked, held_after, cfg.max_positions)
         # cash expected to be usable at the next open
         exit_cash = sum(mv[s] * (1 - slip) for s in exits) if settlement_lag == 0 else 0.0
         avail = cash + exit_cash + sum(a for k, a in unsettled if k <= i + 1)

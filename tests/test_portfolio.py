@@ -141,3 +141,24 @@ def test_non_fractionable_buys_whole_shares_only(cfg):
     plan = plan_orders(sig(entries=["SOXL", "GDX"]), AccountSnapshot(100.0, 100.0), q, D, cfg, inst)
     assert [(o.symbol, o.order_type, o.quantity) for o in plan.orders] == [("SOXL", "LIMIT", Decimal(1))]
     assert any(s.startswith("GDX") and "not fractionable" in s for s in plan.skipped)
+
+
+def test_inverse_etfs_are_in_default_universe_and_long_only():
+    from donchian.config import DEFAULT_UNIVERSE, INVERSE_PAIRS
+    assert {"SOXS", "DUST", "ERY", "SKF", "REW"} <= set(DEFAULT_UNIVERSE)
+    assert all(bull in DEFAULT_UNIVERSE for bull in INVERSE_PAIRS.values())
+    assert len(DEFAULT_UNIVERSE) <= 20  # one bars request
+
+
+def test_never_hold_both_sides_of_a_pair(cfg):
+    snap = AccountSnapshot(100.0, 120.0, {"SOXL": Position("SOXL", Decimal("0.5"), 40.0)})
+    q = {s: Quote(None, None, 40.0) for s in cfg.universe}
+    plan = plan_orders(sig(entries=["SOXS", "DUST"]), snap, q, D, cfg)
+    assert [o.symbol for o in plan.orders] == ["DUST"]
+    assert any(s.startswith("SOXS") and "opposite" in s for s in plan.skipped)
+    # if SOXL exits the same day, SOXS may be bought
+    plan = plan_orders(sig(exits=["SOXL"], entries=["SOXS"]), snap, q, D, cfg)
+    assert [(o.side, o.symbol) for o in plan.orders] == [("SELL", "SOXL"), ("BUY", "SOXS")]
+    # both sides breaking out the same day: only the higher ranked one
+    plan = plan_orders(sig(entries=["GDX", "DUST"]), AccountSnapshot(100.0, 100.0), q, D, cfg)
+    assert [o.symbol for o in plan.orders] == ["GDX"]

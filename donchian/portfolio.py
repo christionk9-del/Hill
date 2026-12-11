@@ -13,7 +13,7 @@ from datetime import date
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 from .config import BROKER_FRACTIONAL_MIN_USD, CLIENT_ORDER_ID_MAX_LEN, Settings
-from .strategy import Signals, select_entries
+from .strategy import Signals, filter_pairs, select_entries
 
 CENT = Decimal("0.01")
 ORDER_ID_PREFIX = "DC"
@@ -252,6 +252,8 @@ def plan_orders(signals: Signals, snapshot: AccountSnapshot, quotes: dict[str, Q
             plan.skipped.append(f"{s}: breakout but broker status is {inst(s).status} (not tradable); not buying")
             continue
         ranked.append(s)
+    ranked, pair_skips = filter_pairs(ranked, set(held) - exiting, cfg.pairs)
+    plan.skipped.extend(pair_skips)
     selected = select_entries(ranked, held_after, cfg.max_positions)
     for s in ranked[len(selected):]:
         plan.skipped.append(f"{s}: breakout but no free slot (max {cfg.max_positions})")
