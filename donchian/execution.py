@@ -19,7 +19,7 @@ import pandas as pd
 from . import market, notify
 from .config import REQUIRED_ACCOUNT_CLASS, Settings
 from .data import BarSource, check_fresh, drop_after, update_cache
-from .portfolio import AccountSnapshot, Plan, PlannedOrder, SafetyViolation, check_order, is_bot_order_id, plan_orders
+from .portfolio import AccountSnapshot, Instrument, Plan, PlannedOrder, SafetyViolation, check_order, is_bot_order_id, plan_orders
 from .strategy import Signals, add_indicators, evaluate
 from .webull_client import Broker, BrokerError, OrderInfo
 
@@ -219,7 +219,12 @@ class OrderJob:
         res.signals = sig
         needed = sorted(set(sig.exits) | set(sig.entries))
         quotes = self.broker.quotes(needed) if needed else {}
-        plan = plan_orders(sig, snap, quotes, today, self.cfg)
+        instruments = self.broker.instruments(needed) if needed else {}
+        for s in needed:  # no broker info -> treat as not tradable (never guess)
+            if s not in instruments:
+                res.warnings.append(f"{s}: no instrument info from the broker; not trading it today")
+                instruments[s] = Instrument(s, status="UNKNOWN", fractionable=False)
+        plan = plan_orders(sig, snap, quotes, today, self.cfg, instruments)
         res.plan = plan
 
         if not can_submit and plan.orders:

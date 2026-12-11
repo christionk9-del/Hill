@@ -185,6 +185,7 @@ def main(argv=None) -> int:
     p.add_argument("--assume-cash", type=float, default=None, help="signals: ignore the broker, assume flat with this cash")
     p.add_argument("--dry-run", action="store_true", help="paper/live: never place orders")
     p.add_argument("--env", default="production", choices=["production", "sandbox"], help="keepalive/accounts: which keys")
+    p.add_argument("--universe", help="comma list overriding the fund list, or 'sectors' for the 11 XL funds only")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
 
@@ -193,6 +194,10 @@ def main(argv=None) -> int:
     except ConfigError as e:
         print(f"config error: {e}", file=sys.stderr)
         return 2
+    if args.universe:
+        from .config import SECTOR_ETFS
+        u = args.universe.strip()
+        cfg.universe = SECTOR_ETFS if u.lower() == "sectors" else tuple(x.strip().upper() for x in u.split(",") if x.strip())
     setup_logging(cfg.log_dir, secret_values(), args.verbose)
     try:
         if args.mode == "backtest":

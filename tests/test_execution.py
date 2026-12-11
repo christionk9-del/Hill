@@ -29,7 +29,7 @@ def bars_ending(closes, end=SIGNAL_DAY):
 
 def universe_bars(breakouts=(), breakdowns=()):
     out = {}
-    for s in ("XLK", "XLF", "XLV", "XLY", "XLP", "XLE", "XLI", "XLB", "XLU", "XLRE", "XLC"):
+    for s in ("XLK", "XLF", "XLV", "XLY", "XLP", "XLE", "XLI", "XLB", "XLU", "XLRE", "XLC", "GDX", "SIL", "SOXL"):
         closes = [100.0] * 60
         if s in breakouts:
             closes[-1] = 103.0
@@ -166,3 +166,18 @@ def test_stale_data_symbol_is_skipped(cfg):
     b = FakeBroker()
     res = job(cfg, b, bars, Clock(at(9, 35))).run()
     assert b.placed == [] and any("XLE" in w for w in res.warnings)
+
+
+def test_not_tradable_or_unknown_instrument_is_not_bought(cfg):
+    from donchian.portfolio import Instrument
+    b = FakeBroker(instruments={"XLE": Instrument("XLE", status="NT")})
+    res = job(cfg, b, universe_bars(breakouts=["XLE", "SOXL"]), Clock(at(9, 35))).run()
+    assert [o.symbol for o in b.placed] == ["SOXL"]
+    assert any("XLE" in s and "not tradable" in s for s in res.plan.skipped)
+
+    class NoInfo(FakeBroker):
+        def instruments(self, symbols):
+            return {}
+    b2 = NoInfo()
+    res2 = job(cfg, b2, universe_bars(breakouts=["GDX"]), Clock(at(9, 35))).run()
+    assert b2.placed == [] and any("no instrument info" in w for w in res2.warnings)

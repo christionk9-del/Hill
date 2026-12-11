@@ -126,3 +126,18 @@ def test_config_refuses_margin_and_tiny_minimum(cfg):
     cfg.min_order_usd = 1.0
     with pytest.raises(ConfigError):
         cfg.validate()
+
+
+def test_default_universe_includes_gdx_sil_soxl():
+    from donchian.config import DEFAULT_UNIVERSE, SECTOR_ETFS
+    assert {"GDX", "SIL", "SOXL"} <= set(DEFAULT_UNIVERSE)
+    assert len(SECTOR_ETFS) == 11 and set(SECTOR_ETFS) < set(DEFAULT_UNIVERSE)
+
+
+def test_non_fractionable_buys_whole_shares_only(cfg):
+    from donchian.portfolio import Instrument
+    q = {"SOXL": Quote(None, 15.0, 15.0), "GDX": Quote(None, 60.0, 60.0)}
+    inst = {"SOXL": Instrument("SOXL", fractionable=False), "GDX": Instrument("GDX", fractionable=False)}
+    plan = plan_orders(sig(entries=["SOXL", "GDX"]), AccountSnapshot(100.0, 100.0), q, D, cfg, inst)
+    assert [(o.symbol, o.order_type, o.quantity) for o in plan.orders] == [("SOXL", "LIMIT", Decimal(1))]
+    assert any(s.startswith("GDX") and "not fractionable" in s for s in plan.skipped)

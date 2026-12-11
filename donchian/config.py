@@ -13,7 +13,9 @@ from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 
-DEFAULT_UNIVERSE = ("XLK", "XLF", "XLV", "XLY", "XLP", "XLE", "XLI", "XLB", "XLU", "XLRE", "XLC")
+SECTOR_ETFS = ("XLK", "XLF", "XLV", "XLY", "XLP", "XLE", "XLI", "XLB", "XLU", "XLRE", "XLC")
+# GDX (gold miners), SIL (silver miners), SOXL (3x leveraged semiconductors).
+DEFAULT_UNIVERSE = SECTOR_ETFS + ("GDX", "SIL", "SOXL")
 
 # Hosts from https://developer.webull.com/apis/llms.txt ("Base URLs").
 HOSTS = {

@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 
 from donchian.config import Settings
-from donchian.portfolio import AccountSnapshot, Position, Quote
+from donchian.portfolio import AccountSnapshot, Instrument, Position, Quote
 from donchian.webull_client import AccountInfo, BrokerError, OrderInfo
 
 
@@ -49,7 +49,7 @@ class FakeBroker:
     """In-memory broker. Records every call; never touches the network."""
 
     def __init__(self, account_class="INDIVIDUAL_MARGIN", account_id="ACCT1234", settled_cash=100.0,
-                 positions=None, quotes=None, fill=True):
+                 positions=None, quotes=None, fill=True, instruments=None):
         self.accounts = [AccountInfo(account_id, account_class, "MARGIN"),
                          AccountInfo("ROTH9999", "ROTH_IRA", "CASH"), AccountInfo("FUT8888", "FUTURES", "FUTURES")]
         self.settled_cash = settled_cash
@@ -58,6 +58,7 @@ class FakeBroker:
         self.orders: dict[str, OrderInfo] = {}
         self.placed, self.previewed, self.cancelled = [], [], []
         self.fill = fill
+        self._instruments = instruments or {}
         self.calls = []
 
     def list_accounts(self):
@@ -97,6 +98,9 @@ class FakeBroker:
         o = self.orders[coid]
         self.orders[coid] = OrderInfo(coid, o.symbol, o.side, "CANCELLED", o.total_quantity, Decimal(0), 0.0)
         return {}
+
+    def instruments(self, symbols):
+        return {s: self._instruments.get(s, Instrument(s)) for s in symbols}
 
     def quotes(self, symbols):
         return {s: self._quotes.get(s, Quote(None, None, 50.0)) for s in symbols}

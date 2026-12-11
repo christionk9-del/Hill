@@ -11,7 +11,7 @@ runs as a dry run unless you explicitly turn trading on.
 
 | Rule | Definition |
 |---|---|
-| Universe | XLK XLF XLV XLY XLP XLE XLI XLB XLU XLRE XLC (`BOT_UNIVERSE`) |
+| Universe | XLK XLF XLV XLY XLP XLE XLI XLB XLU XLRE XLC + GDX SIL SOXL (`BOT_UNIVERSE`, or `--universe`; `--universe sectors` = the 11 XL funds only) |
 | Data | Webull daily bars, regular session (`RTH`), forward (split) adjusted |
 | 20-day high | highest high of the 20 sessions **before** the signal day |
 | 10-day low | lowest low of the 10 sessions **before** the signal day |
@@ -56,6 +56,9 @@ Sources: developer.webull.com/apis/docs (Authentication, Trading API, Market Dat
 * No borrowing: buys come from **settled cash** (not buying power), and their total can never exceed it. Sale
   proceeds are not reused the same day.
 * Per-order cap (default $50); max invested ≤ 100% of equity (config cannot go above 100%).
+* Before buying, the bot reads each fund's broker flags. It buys only when the status is `OC` (tradable).
+  A fund that isn't fractionable gets whole shares only, or is skipped. If the broker returns no data for a
+  fund, the bot does not trade it that day.
 * Only universe symbols are managed. Anything else in the account is left alone and does not enlarge sizes.
 * Kill switch: a file named `KILL` in this folder, or `BOT_DISABLED=1` → no orders, log, exit.
 * `--mode live` places orders only when `LIVE_TRADING_CONFIRMED=yes`. Otherwise it is a dry run.
@@ -87,6 +90,7 @@ Sources: developer.webull.com/apis/docs (Authentication, Trading API, Market Dat
 
 ```bash
 python -m donchian --mode backtest                 # downloads bars to data/bars/*.csv, then reports
+python -m donchian --mode backtest --universe sectors   # the 11 XL funds only (compare with the ~$129 check)
 python -m donchian --mode signals                  # after the close: signals + would-be orders, no orders
 python -m donchian --mode paper                    # sandbox order job (run ~9:35 ET)
 python -m donchian --mode live                     # production, DRY RUN unless LIVE_TRADING_CONFIRMED=yes
@@ -111,6 +115,13 @@ Times are US Eastern; the bot itself skips NYSE holidays and handles early close
 python -m pytest -q
 ```
 The tests use a fake broker and fake bars, and fail if anything opens a network connection.
+
+## Note on SOXL
+
+SOXL is a 3x leveraged daily-reset ETF (Webull flags it `etf_leveraged_factor: 3`). Holding it is not margin
+borrowing, but it moves about three times as much as the semiconductor index and decays in choppy markets. Its
+ATR is much larger, so it ranks lower on (close − high) / ATR for the same move, but a position is still a full
+equity / 5 slot. Leave it out with `BOT_UNIVERSE` if that is more risk than you want.
 
 ## Known differences between backtest and live
 

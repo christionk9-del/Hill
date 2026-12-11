@@ -57,6 +57,23 @@ class Quote:
 
 
 @dataclass(frozen=True)
+class Instrument:
+    """Broker flags from /trading/instruments/stocks/profiles/list."""
+    symbol: str
+    status: str = "OC"          # OC tradable, CO liquidate only, NT not tradable
+    fractionable: bool = True
+    leveraged_factor: float = 0.0
+
+    @property
+    def can_buy(self) -> bool:
+        return self.status == "OC"
+
+    @property
+    def can_sell(self) -> bool:
+        return self.status in ("OC", "CO")
+
+
+@dataclass(frozen=True)
 class PlannedOrder:
     client_order_id: str
     symbol: str
@@ -144,7 +161,7 @@ def _d(x: float, q: Decimal = CENT, rounding=ROUND_HALF_UP) -> Decimal:
 
 
 def build_buy_orders(symbol: str, dollars: float, quote: Quote, trade_date: date,
-                     cfg: Settings) -> list[PlannedOrder]:
+                     cfg: Settings, fractionable: bool = True) -> list[PlannedOrder]:
     """One fractional MARKET order when the amount is under one share (the common case at $20),
     otherwise a marketable-LIMIT whole-share leg plus an optional fractional MARKET remainder.
 
@@ -165,7 +182,7 @@ def build_buy_orders(symbol: str, dollars: float, quote: Quote, trade_date: date
         remaining = dollars - whole * float(limit_px)
     # The fractional leg must stay under one share: keep a 1% margin below the reference price.
     frac_dollars = math.floor(min(remaining, ref * 0.99) * 100) / 100
-    if frac_dollars >= min_order:
+    if fractionable and frac_dollars >= min_order:
         coid = client_order_id(trade_date, symbol, "BUY", "F")
         if cfg.fractional_buy_entrust == "AMOUNT":
             orders.append(PlannedOrder(coid, symbol, "BUY", "MARKET", "AMOUNT", amount=_d(frac_dollars),
@@ -198,7 +215,7 @@ def build_sell_orders(position: Position, quote: Quote, trade_date: date, cfg: S
 
 
 def plan_orders(signals: Signals, snapshot: AccountSnapshot, quotes: dict[str, Quote], trade_date: date,
-                cfg: Settings) -> Plan:
+                cfg: Settings, instruments: dict[str, Instrument] | None = None) -> Plan:
     """Exits first, then ranked entries into the free slots, sized from settled cash.
 
     Only symbols in the universe are managed; anything else in the account is left alone.
@@ -206,6 +223,8 @@ def plan_orders(signals: Signals, snapshot: AccountSnapshot, quotes: dict[str, Q
     """
     plan = Plan()
     universe = set(cfg.universe)
+    instruments = instruments or {}
+    inst = lambda s: instruments.get(s, Instrument(s))
     held = {s: p for s, p in snapshot.positions.items() if s in universe and p.quantity > 0}
 
     # 1) exits
@@ -217,12 +236,22 @@ def plan_orders(signals: Signals, snapshot: AccountSnapshot, quotes: dict[str, Q
         if q is None:
             plan.skipped.append(f"{sym}: exit signal but no quote; not selling")
             continue
+        if not inst(sym).can_sell:
+            plan.skipped.append(f"{sym}: exit signal but broker status is {inst(sym).status}; not selling")
+            continue
         plan.orders.extend(build_sell_orders(held[sym], q, trade_date, cfg))
         exiting.add(sym)
 
     # 2) entries
     held_after = len(held) - len(exiting)
-    ranked = [s for s in signals.entries if s not in held]
+    ranked = []
+    for s in signals.entries:
+        if s in held:
+            continue
+        if not inst(s).can_buy:
+            plan.skipped.append(f"{s}: breakout but broker status is {inst(s).status} (not tradable); not buying")
+            continue
+        ranked.append(s)
     selected = select_entries(ranked, held_after, cfg.max_positions)
     for s in ranked[len(selected):]:
         plan.skipped.append(f"{s}: breakout but no free slot (max {cfg.max_positions})")
@@ -235,9 +264,10 @@ def plan_orders(signals: Signals, snapshot: AccountSnapshot, quotes: dict[str, Q
         if q is None:
             plan.skipped.append(f"{sym}: no quote; not buying")
             continue
-        legs = build_buy_orders(sym, dollars, q, trade_date, cfg)
+        legs = build_buy_orders(sym, dollars, q, trade_date, cfg, fractionable=inst(sym).fractionable)
         if not legs:
-            plan.skipped.append(f"{sym}: ${dollars:.2f} could not be turned into a valid order")
+            why = "" if inst(sym).fractionable else " (not fractionable and less than one share)"
+            plan.skipped.append(f"{sym}: ${dollars:.2f} could not be turned into a valid order{why}")
         plan.orders.extend(legs)
 
     check_plan(plan, snapshot, cfg)

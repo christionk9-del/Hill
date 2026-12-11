@@ -12,6 +12,7 @@ and never touch the network. Endpoints used (Trading API v3 / Market Data API):
   POST /trading/orders/cancel              order_v3.cancel_order
   POST /market-data/stocks/bars/list       market_data.get_batch_history_bar
   GET  /market-data/stocks/snapshots/list  market_data.get_snapshot
+  GET  /trading/instruments/stocks/profiles/list  instrument.list_instruments
 """
 from __future__ import annotations
 
@@ -27,7 +28,7 @@ import pandas as pd
 
 from .config import HOSTS, Credentials, Settings
 from .data import bars_from_api_result
-from .portfolio import AccountSnapshot, PlannedOrder, Position, Quote
+from .portfolio import AccountSnapshot, Instrument, PlannedOrder, Position, Quote
 
 log = logging.getLogger(__name__)
 
@@ -70,6 +71,7 @@ class Broker(Protocol):
     def place(self, account_id: str, order: PlannedOrder) -> dict: ...
     def cancel(self, account_id: str, client_order_id: str) -> dict: ...
     def quotes(self, symbols: list[str]) -> dict[str, Quote]: ...
+    def instruments(self, symbols: list[str]) -> dict[str, Instrument]: ...
 
 
 def order_payload(o: PlannedOrder) -> dict:
@@ -266,6 +268,24 @@ class WebullBroker:
                 last = _f(s.get("price")) or _f(s.get("close"))
                 if last > 0:
                     out[s.get("symbol")] = Quote(bid=_f(s.get("bid")) or None, ask=_f(s.get("ask")) or None, last=last)
+        return out
+
+    def instruments(self, symbols: list[str]) -> dict[str, Instrument]:
+        """Tradable status and fractionable flag (GET /trading/instruments/stocks/profiles/list)."""
+        out = {}
+        for i in range(0, len(symbols), 100):
+            batch = symbols[i:i + 100]
+            data = self._call("instruments", self.data.instrument.list_instruments, symbols=",".join(batch),
+                              category="US_STOCK")
+            items = data if isinstance(data, list) else data.get("data") or []
+            for it in items:
+                sym = it.get("symbol")
+                if not sym:
+                    continue
+                frac = it.get("fractionable")
+                out[sym] = Instrument(sym, status=it.get("status") or "NT",
+                                      fractionable=frac is True or str(frac).lower() == "true",
+                                      leveraged_factor=_f(it.get("etf_leveraged_factor")))
         return out
 
     # -- BarSource ---------------------------------------------------------------------------
