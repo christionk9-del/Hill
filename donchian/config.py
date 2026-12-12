@@ -133,8 +133,13 @@ class Settings:
         return self.project_dir / "KILL"
 
 
-def load_settings(env_file: Path | None = None) -> Settings:
-    """Load `.env` (if present) and build validated settings."""
+# Paper (sandbox) accounts are funded separately (e.g. $100k), so paper mode has its own per-order cap.
+DEFAULT_PAPER_PER_ORDER_CAP_USD = 25_000.0
+
+
+def load_settings(env_file: Path | None = None, mode: str | None = None) -> Settings:
+    """Load `.env` (if present) and build validated settings.
+    In paper mode BOT_PAPER_PER_ORDER_CAP_USD replaces the live per-order cap."""
     try:
         from dotenv import load_dotenv
     except ImportError:  # pragma: no cover
@@ -149,6 +154,8 @@ def load_settings(env_file: Path | None = None) -> Settings:
         s.pairs = {k: v for k, v in s.pairs.items() if k in s.universe and v in s.universe}
     s.max_positions = _env_int("BOT_MAX_POSITIONS", s.max_positions)
     s.per_order_cap_usd = _env_float("BOT_PER_ORDER_CAP_USD", s.per_order_cap_usd)
+    if mode == "paper":
+        s.per_order_cap_usd = _env_float("BOT_PAPER_PER_ORDER_CAP_USD", DEFAULT_PAPER_PER_ORDER_CAP_USD)
     s.max_invested_pct = _env_float("BOT_MAX_INVESTED_PCT", s.max_invested_pct)
     s.min_order_usd = _env_float("BOT_MIN_ORDER_USD", s.min_order_usd)
     s.buy_limit_offset = _env_float("BOT_BUY_LIMIT_OFFSET", s.buy_limit_offset)

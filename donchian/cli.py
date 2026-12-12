@@ -190,7 +190,7 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
 
     try:
-        cfg = load_settings()
+        cfg = load_settings(mode=args.mode)
     except ConfigError as e:
         print(f"config error: {e}", file=sys.stderr)
         return 2

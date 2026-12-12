@@ -162,3 +162,19 @@ def test_never_hold_both_sides_of_a_pair(cfg):
     # both sides breaking out the same day: only the higher ranked one
     plan = plan_orders(sig(entries=["GDX", "DUST"]), AccountSnapshot(100.0, 100.0), q, D, cfg)
     assert [o.symbol for o in plan.orders] == ["GDX"]
+
+
+def test_paper_mode_sizing_for_100k(cfg, monkeypatch):
+    from donchian.config import load_settings
+    monkeypatch.delenv("BOT_PER_ORDER_CAP_USD", raising=False)
+    monkeypatch.delenv("BOT_PAPER_PER_ORDER_CAP_USD", raising=False)
+    assert load_settings(mode="live").per_order_cap_usd == 50.0
+    paper = load_settings(mode="paper")
+    assert paper.per_order_cap_usd == 25_000.0
+    sized, _ = size_entries(["XLK", "SKF"], equity=100_000, cash=100_000, invested=0, cfg=paper)
+    assert sized == [("XLK", 20_000.0), ("SKF", 20_000.0)]
+    legs = build_buy_orders("XLK", 20_000.0, Quote(154.0, 154.2, 154.1), D, paper)
+    w, f = legs
+    assert (w.order_type, w.quantity, w.limit_price) == ("LIMIT", Decimal(129), Decimal("154.66"))
+    assert f.order_type == "MARKET" and 5 <= float(f.amount) < 154.2
+    assert w.est_value + f.est_value <= 20_000.0
