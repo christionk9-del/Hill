@@ -248,7 +248,7 @@ function drawMenu() {
   $('paints').innerHTML = PAINTS.map((q, i) => `<button data-i="${i}" aria-pressed="${i === save.paint}" aria-label="Paint ${i + 1}" style="background:#${q.toString(16).padStart(6, '0')}"></button>`).join(''); $('sound').classList.toggle('off', save.mute); $('sound').setAttribute('aria-pressed', !save.mute); $('mname').textContent = Beats.SONGS[save.song % Beats.SONGS.length].name; $('mplay').classList.toggle('off', !save.music); $('mplay').setAttribute('aria-pressed', save.music);
 }
 const show = id => ['menu', 'hud', 'result'].forEach(k => $(k).hidden = k !== id);
-const busy = f => { $('load').hidden = false; setTimeout(() => { f(); clock = performance.now(); frames = slowFrames = 0; $('load').hidden = true; }, 30); };
+const busy = f => { $('load').querySelector('span').textContent = 'Building the track'; $('load').hidden = false; setTimeout(() => { f(); clock = performance.now(); frames = slowFrames = 0; $('load').hidden = true; }, 30); };
 function menu() { state = 'menu'; show('menu'); keys = {}; touch = 0; load(); drawMenu(); }
 function start() { audio(); busy(() => { load(); state = 'race'; show('hud'); acc = 0; snap = true; rpm = .1; hint(matchMedia('(pointer:coarse)').matches ? 'Hold the left or right side to steer. The car accelerates by itself.' : 'Arrows steer, Space is nitro, Down or Shift drifts.'); document.activeElement && document.activeElement.blur(); }); }
 function results() { show('result'); const s = ['st', 'nd', 'rd', 'th', 'th', 'th'][race.place - 1]; $('rplace').innerHTML = `${race.place}<small>${s}</small>`; $('rtitle').textContent = race.place === 1 ? 'You won the race' : race.record ? 'New best time' : 'Race finished'; $('rstats').innerHTML = [['Time', clockText(race.time)], ['Top speed', Math.round(race.topV * 2.237) + ' mph'], ['Biggest jump', race.bestAir.toFixed(1) + ' s'], ...race.won.map(([a, b]) => [a, '+$' + b]), ['Winnings', '$' + race.total]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join(''); }
@@ -258,7 +258,14 @@ $('ups').onclick = e => { const b = e.target.closest('button'); if (!b || b.disa
 $('pay').onclick = () => answer(true); $('run').onclick = () => answer(false);
 $('go').onclick = $('ragain').onclick = start; $('rmenu').onclick = $('quit').onclick = () => busy(menu); $('sound').onclick = () => { save.mute = !save.mute; audio(); tune2(); store(); drawMenu(); };
 const nextSong = () => { audio(); save.song = (save.song + 1) % Beats.SONGS.length; save.music = true; if (music && !save.mute) music.play(save.song); store(); drawMenu(); };
-$('mplay').onclick = () => { save.music = !(music && music.on); if (save.music) save.mute = false; audio(); tune2(); store(); drawMenu(); }; $('mnext').onclick = nextSong; $('menu').addEventListener('click', audio);
+$('mplay').onclick = () => { save.music = !heard; if (save.music) save.mute = false; audio(); tune2(); store(); drawMenu(); }; $('mnext').onclick = nextSong;
+// Browsers hold back sound until the first touch or key, so any of them wakes the music. `heard` is whether it was playing before that touch.
+let heard = false; const playing = () => !!(music && music.on && ac.state === 'running');
+for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { heard = playing(); }, true);
+for (const t of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, audio, true);
+const enter = () => { $('load').hidden = true; $('load').classList.remove('tap'); removeEventListener('keydown', enter); };
+// Try to play straight away; if the browser refuses, open on a tap-to-start screen so the first touch starts it
+function opening() { audio(); if (!ac || !save.music || save.mute) return enter(); setTimeout(() => { if (playing()) return enter(); $('load').querySelector('span').textContent = matchMedia('(pointer:coarse)').matches ? 'Tap to start' : 'Click to start'; $('load').classList.add('tap'); $('load').addEventListener('click', enter, { once: true }); addEventListener('keydown', enter); }, 150); }
 const pts = new Map(), aimTouch = () => { const l = [...pts.values()].pop(); touch = l === undefined ? 0 : l < innerWidth / 2 ? -1 : 1; };
 $('view').addEventListener('pointerdown', e => { if (state === 'race') { audio(); pts.set(e.pointerId, e.clientX); aimTouch(); e.preventDefault(); } }); $('view').addEventListener('pointermove', e => { if (pts.has(e.pointerId)) { pts.set(e.pointerId, e.clientX); aimTouch(); } });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { pts.delete(e.pointerId); aimTouch(); });
@@ -268,5 +275,5 @@ addEventListener('keydown', e => { if (state === 'race' && race.police === 'offe
 const drop = () => { keys = {}; pts.clear(); touch = 0; }; addEventListener('blur', drop); document.addEventListener('visibilitychange', () => { drop(); if (ac) document.hidden ? ac.suspend() : ac.resume().catch(() => {}); if (quiet) document.hidden ? quiet.pause() : quiet.play().catch(() => {}); }); addEventListener('contextmenu', e => e.preventDefault()); addEventListener('resize', size);
 // For browser tests: hold the loop, skip ahead with the demo driver, draw one frame.
 const game = window.game = { hold: false, get race() { return race; }, get state() { return state; }, skip(until, settle = 40) { demo = true; let n = 0; while (!until(race) && state === 'race' && n++ < 9000) { if (race.police === 'offer' && game.pay !== undefined) answer(game.pay); race.step(...race.auto()); events(); } snap = true; for (let i = 0; i < settle; i++) tick(1 / 60); $('call').className = ''; hint(''); draw(); demo = false; }, shot() { tick(1 / 60); draw(); }, shot0() { tick(1 / 60); }, wall() { const g = race.T.gates.find(g => g.s > race.p.s + 80); this.skip(r => r.p.s > g.s - 40, 0); for (let i = 0; i < 160 && !g.broken; i++) { race.p.d = race.hole(g) > 0 ? -3.5 : 3.5; tick(1 / 60); } for (let i = 0; i < 9; i++) tick(1 / 60); }, info: R.info, get music() { return music; } };
-size(); requestAnimationFrame(() => setTimeout(() => { menu(); $('load').hidden = true; clock = performance.now(); requestAnimationFrame(frame); }, 30));
+size(); requestAnimationFrame(() => setTimeout(() => { menu(); opening(); clock = performance.now(); requestAnimationFrame(frame); }, 30));
 }
