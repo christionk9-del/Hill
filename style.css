@@ -40,12 +40,15 @@ h1{font-size:clamp(46px,12vw,84px);line-height:.84;max-width:3.4em;text-shadow:0
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}.seg button{min-height:48px;padding:5px 4px;font-size:19px;line-height:1.1}.seg small{display:block;font-size:14px;opacity:.75}
 .seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
 .seg [aria-pressed=true]{background:#fff;color:#090d11}
+#cars{grid-template-columns:repeat(6,minmax(0,1fr))}#cars button{grid-column:span 2;border-radius:6px}#cars button:nth-child(n+4){grid-column:span 3}#tracks{grid-template-columns:repeat(4,minmax(0,1fr))}#tracks button{font-size:18px}
+#music{display:flex;align-items:center;gap:4px;background:var(--dark);border-radius:6px;padding-left:2px}#music button{width:44px;height:44px;background:none;padding:0}#music span{flex:1}#mplay.off{opacity:.45}
+#track{position:absolute;left:0;right:0;top:calc(84px + var(--t));text-align:center;font-size:18px;opacity:0}#track.go{animation:song 4s}@keyframes song{0%,100%{opacity:0}10%,80%{opacity:.9}}
 #ups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}#ups button{padding:6px 4px;font-size:16px;line-height:1.15;border-radius:6px;min-height:62px}#ups small{display:block;font-size:15px}#ups i{display:flex;gap:2px;margin:4px 4px}#ups u{flex:1;height:5px;background:#fff3}#ups u.y{background:var(--ice)}#ups button:disabled{color:#fff9;cursor:default}
 .tools{display:flex;gap:10px;align-items:center}#cash{background:var(--dark);border-radius:23px;height:46px;line-height:46px;padding:0 16px;font-size:23px}
 #paints{display:flex;gap:10px;justify-content:space-between}#paints button{width:44px;height:44px;border-radius:50%;border:3px solid #0008;padding:0}#paints [aria-pressed=true]{border-color:#fff}
 #go,#ragain{background:var(--hot);min-height:58px;border-radius:6px;font-size:32px}
 @media (min-width:800px),(orientation:landscape){#menu section{margin:0 0 0 auto;width:min(420px,48vw);padding-right:calc(20px + var(--r));background:none}}
-@media (max-height:480px){#menu header{position:absolute;left:0;right:0}#menu section{margin-top:auto;gap:8px}h1{font-size:44px}#paints{display:none}.tools{margin-right:min(420px,48vw)}#go{min-height:48px}}
+@media (max-height:480px){#menu header{position:absolute;left:0;right:0}#menu section{margin-top:auto;gap:8px}h1{font-size:44px}#paints{display:none}#cars{grid-template-columns:repeat(5,minmax(0,1fr))}#cars button,#cars button:nth-child(n+4){grid-column:auto}#cars small{display:none}#menu section{padding-top:8px;padding-bottom:10px}#ups button{min-height:54px;padding:3px}.tools{margin-right:min(420px,48vw)}#go{min-height:48px}}
 #result{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100vw - 32px));background:rgba(8,12,16,.9);border-radius:10px;padding:22px 24px;display:grid;gap:12px}
 #rplace{font-size:92px;line-height:.8}#rplace small{font-size:34px}h2{font-size:30px;line-height:1}
 #rstats div{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #fff2}#rstats dd{font-variant-numeric:tabular-nums}

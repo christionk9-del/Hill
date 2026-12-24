@@ -5,20 +5,25 @@
   function rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
   // Road pieces: [length, turn in radians (+ left), climb]. 'J' = straight with a broken bridge to jump.
+  // wet: 0 dry to 1 soaked. It lowers grip, so the car slides further and settles more slowly.
   const TRACKS = [
-    { id: 'neon', name: 'Neon Shore', y: 3, road: [[360, 0, 0], [260, .8, 0], [260, 0, 0], [240, -.9, 0], ['J'], [240, -.7, 0], [340, 0, 0], [280, 1, 0], [240, -.8, 0], [520, 0, 0], [260, .9, 0], ['J'], [260, -1, 0], [320, 0, 0], [240, .8, 0], [260, -.7, 0], [240, 0, 0], ['J'], [260, .7, 0], [420, 0, 0]] },
-    { id: 'coast', name: 'Storm Coast', y: 16, road: [[320, 0, 0], [240, .8, 5], [220, -.85, 6], [260, 0, 2], [200, .7, -7], [160, 0, 4], ['J'], [260, .9, 6], [240, -1, 5], [260, 0, -3], [220, .8, -9], [240, -.8, -4], [520, 0, 5], [260, -.8, 7], ['J'], [240, .9, -6], [260, 0, 6], [240, -.9, 5], [220, .7, -8], ['J'], [240, .6, 4], [420, 0, 0]] },
-    { id: 'frost', name: 'Frost Pass', y: 125, road: [[320, 0, -6], [220, -.8, -9], [240, 1, -10], [260, 0, -5], [180, -.7, 4], ['J'], [240, -.9, -8], [260, 1.05, -9], [260, 0, 5], [240, -.95, -7], [520, 0, -8], [260, .9, -9], ['J'], [240, -.8, -8], [240, 0, 5], [240, .95, -9], [220, -.7, -7], ['J'], [240, .8, -6], [420, 0, -4]] }
+    { id: 'tokyo', name: 'Neon Tokyo', y: 3, wet: 1, road: [[340, 0, 0], [220, .95, 0], [220, -1, 0], [200, 0, 0], [200, -.9, 0], [220, 1, 0], [180, 0, 0], ['J'], [220, 1, 0], [200, -.9, 0], [260, 0, 0], [220, -1, 0], [220, .95, 0], [540, 0, 0], [200, .9, 0], [220, -1, 0], ['J'], [200, -.85, 0], [220, .95, 0], [240, 0, 0], [200, .9, 0], [200, -.9, 0], ['J'], [220, -.9, 0], [220, .9, 0], [420, 0, 0]] },
+    { id: 'neon', name: 'Neon Shore', y: 3, wet: .9, road: [[360, 0, 0], [260, .8, 0], [260, 0, 0], [240, -.9, 0], ['J'], [240, -.7, 0], [340, 0, 0], [280, 1, 0], [240, -.8, 0], [520, 0, 0], [260, .9, 0], ['J'], [260, -1, 0], [320, 0, 0], [240, .8, 0], [260, -.7, 0], [240, 0, 0], ['J'], [260, .7, 0], [420, 0, 0]] },
+    { id: 'coast', name: 'Storm Coast', y: 16, wet: .2, road: [[320, 0, 0], [240, .8, 5], [220, -.85, 6], [260, 0, 2], [200, .7, -7], [160, 0, 4], ['J'], [260, .9, 6], [240, -1, 5], [260, 0, -3], [220, .8, -9], [240, -.8, -4], [520, 0, 5], [260, -.8, 7], ['J'], [240, .9, -6], [260, 0, 6], [240, -.9, 5], [220, .7, -8], ['J'], [240, .6, 4], [420, 0, 0]] },
+    { id: 'frost', name: 'Frost Pass', y: 125, wet: .75, road: [[320, 0, -6], [220, -.8, -9], [240, 1, -10], [260, 0, -5], [180, -.7, 4], ['J'], [240, -.9, -8], [260, 1.05, -9], [260, 0, 5], [240, -.95, -7], [520, 0, -8], [260, .9, -9], ['J'], [240, -.8, -8], [240, 0, 5], [240, .95, -9], [220, -.7, -7], ['J'], [240, .8, -6], [420, 0, -4]] }
   ];
   // Upgrades, five levels each. The police top out at COP_TOP, so a tuned engine can leave them behind.
   const UPGRADES = [{ id: 'engine', name: 'Engine' }, { id: 'nitro', name: 'Nitro' }, { id: 'tyres', name: 'Tyres' }, { id: 'armour', name: 'Armour' }];
-  const PRICES = [500, 900, 1500, 2300, 3300], COP_TOP = 73, PRIZE = [1200, 800, 600, 450, 350, 250];
+  const PRICES = [500, 900, 1500, 2300, 3300], COP_TOP = 70.5, PRIZE = [1200, 800, 600, 450, 350, 250];
   const tune = (car, up = {}) => { const e = up.engine || 0; return Object.assign({}, car, { level: e, acc: car.acc + e * 1.1, top: car.top + e * 3.2, nitro: car.nitro + (up.nitro || 0) * .16, grip: car.grip + (up.tyres || 0) * .06, armour: up.armour || 0 }); };
+  const SHAPES = ['circle', 'triangle', 'hexagon', 'diamond', 'square'];
   const TOKEN = .2, BRIBE = 3; // the boost meter holds five tokens; the police want at least three, and take them all
   const CARS = [
     { id: 'stiletto', name: 'Stiletto', tag: 'All-rounder', acc: 15.5, top: 64, grip: 1.05, nitro: 1 },
     { id: 'ronin', name: 'Ronin', tag: 'Best grip', acc: 17, top: 61, grip: 1.18, nitro: .9 },
-    { id: 'brawler', name: 'Brawler', tag: 'Fast, long nitro', acc: 14.5, top: 66, grip: .95, nitro: 1.15 }
+    { id: 'brawler', name: 'Brawler', tag: 'Fast, long nitro', acc: 14.5, top: 66, grip: .95, nitro: 1.15 },
+    { id: 'kitsune', name: 'Kitsune', tag: 'Drift king', acc: 16.5, top: 62, grip: 1.12, nitro: .95, drift: 1.4 },
+    { id: 'oni', name: 'Oni', tag: 'Drift power', acc: 16, top: 64.5, grip: 1.02, nitro: 1.05, drift: 1.25 }
   ];
 
   function build(def) {
@@ -42,14 +47,14 @@
     for (let a = 430; a < T.finish - 130; ) {
       if (!clear(a, 300, 190) || !calmZone(a, 290) || bend(a) > .0045) { a += 15; continue; }
       const t = a / T.finish, d = (R() * 2 - 1) * 4.3, last = T.gates[T.gates.length - 1], slide = t > .35 && R() < .4 ? 1.7 : 0;
-      T.gates.push({ s: a, d: last && a - last.s < 150 ? -Math.sign(last.d || 1) * (1.5 + R() * 2.8) : slide ? d * .5 : d, w: mix(3.1, 2.55, t), slide, phase: R() * 6 });
+      T.gates.push({ s: a, d: last && a - last.s < 150 ? -Math.sign(last.d || 1) * (1.5 + R() * 2.8) : slide ? d * .5 : d, w: mix(3.1, 2.6, t), slide, phase: R() * 6, shape: SHAPES[T.gates.length % 5] });
       a += R() < .4 && !(last && a - last.s < 150) ? 125 : 270 + R() * 90;
     }
     const wallNear = (a, before, after) => T.gates.some(g => a > g.s - before && a < g.s + after);
     for (let a = 330; a < T.finish - 160; a += 150) { const q = a + R() * 60; if (clear(q, 200, 130) && calmZone(q, 220) && !wallNear(q, 200, 25)) ramps.push({ s: q, len: 13, h: 2.2, d: (R() < .5 ? -1 : 1) * (2 + R() * 3.5), w: 2.1 }); }
     for (let a = 230; a < T.finish - 40; a += 95) { const q = a + R() * 30; if (clear(q, 90, 130) && calmZone(q, 60) && !wallNear(q, 70, 30)) T.props.push({ s: q, d: (R() * 2 - 1) * 6, type: R() < .6 ? 'crates' : 'barrier' }); }
-    // Boost tokens in rows, plus a ring to fly through over each broken bridge
-    for (let a = 260; a < T.finish - 100; a += 310) { const q = a + R() * 60, d = (R() * 2 - 1) * 5; if (clear(q, 60, 100) && !wallNear(q, 30, 30)) for (let i = 0; i < 2; i++) T.tokens.push({ s: q + i * 9, d }); }
+    // Neon shapes to drive through, the main source of nitro, plus a ring to fly through over each broken bridge
+    for (let a = 260; a < T.finish - 100; a += 380) { const q = a + R() * 60, d = (R() * 2 - 1) * 4.6; if (clear(q, 60, 100) && !wallNear(q, 60, 45)) T.tokens.push({ s: q, d, shape: SHAPES[Math.floor(R() * 5)] }); }
     gaps.forEach(g => { g.ring = { s: g.s0 + 42, d: (R() * 2 - 1) * 3, r: 3.6 }; });
     const at = (arr, a) => { const f = clamp(a / DS, 0, T.n - 1.001), i = Math.floor(f); return arr[i] + (arr[i + 1] - arr[i]) * (f - i); };
     T.at = at; T.yaw = a => at(h, a); T.curve = a => at(k, a);
@@ -79,7 +84,7 @@
 
   function Race(def, car, seed = 7) {
     const T = build(def), R = rng(seed);
-    const p = { me: true, s: 14, d: 2.2, v: 0, y: 0, vy: 0, psi: 0, slip: 0, air: false, airT: 0, nitro: .4, spin: 0, roll: 0 };
+    const p = { me: true, s: 14, d: 2.2, v: 0, y: 0, vy: 0, psi: 0, slip: 0, air: false, airT: 0, nitro: TOKEN, vd: 0, slipV: 0, spin: 0, roll: 0 };
     const rivals = [0, 1, 2, 3, 4].map(i => ({ rival: i, s: 24 + i * 9, d: i % 2 ? 2.2 : -2.2, v: 0, y: 0, vy: 0, lane: i % 2 ? 2.2 : -2.2, skill: [0, 1.1, 2, 2.9, 3.8][i], psi: 0, slip: 0 }));
     const traffic = Array.from({ length: 7 }, (_, i) => ({ traffic: i, s: -999, d: 0, v: 0, y: 0, vy: 0, psi: 0 }));
     const cops = [0, 1, 2].map(i => ({ cop: i, s: T.stop + i * 9, d: i === 1 ? -6.6 : 6.6, v: 0, y: 0, vy: 0, psi: i === 1 ? .5 : -.5, slip: 0, mode: 'park' }));
@@ -110,34 +115,41 @@
       r.boosting = boost && p.nitro > 0; r.drift = drift;
       // Drift in mid-air starts a barrel roll; landing before it is finished costs speed
       if (p.air && brake && !p.roll && p.airT > .15) { p.roll = .001; p.rollSide = steer < 0 ? -1 : 1; }
-      if (p.roll) { p.roll += dt / .95; if (p.roll >= 1) { p.roll = 0; r.rolls++; gain(1); emit('roll'); } }
+      if (p.roll) { p.roll += dt / .95; if (p.roll >= 1) { p.roll = 0; r.rolls++; gain(.5); emit('roll'); } }
       const top = car.top + (r.boosting ? 17 : 0);
       if (!p.air && !(p.spin > 0)) {
         p.v += (car.acc + (r.boosting ? 17 : 0)) * (1 - p.v / top) * dt;
         if (brake) p.v -= (drift ? 9 : 27) * dt;
         p.v = Math.max(brake ? 6 : 0, p.v);
       }
-      if (r.boosting) p.nitro = Math.max(0, p.nitro - .3 / car.nitro * dt); else p.nitro = Math.min(1, p.nitro + (drift ? .2 : r.police === 'paid' ? 0 : .02) * dt);
-      const want = steer * (drift ? .33 : .2) * car.grip * (p.air ? .35 : 1);
-      p.psi += (want - p.psi) * Math.min(1, dt * (p.air ? 2 : 6.5));
-      p.slip += ((drift ? steer * .42 : steer * .05) - p.slip) * Math.min(1, dt * 5);
-      p.d += (p.v * Math.sin(p.psi) + (p.air ? 0 : T.curve(p.s) * p.v * p.v * .24)) * dt; // corners push you outwards
+      if (r.boosting) p.nitro = Math.max(0, p.nitro - .27 / car.nitro * dt); else p.nitro = Math.min(1, p.nitro + (drift ? .025 * (car.drift || 1) : 0) * dt);
+      // Tyres: the body turns first, then grip drags the car's path round after it. Beyond the grip limit it slides.
+      const wet = def.wet || 0, want = steer * (drift ? .34 : .2) * car.grip * (p.air ? .35 : 1);
+      p.psi += (want - p.psi) * Math.min(1, dt * (p.air ? 2 : 7.5));
+      const push = p.air ? 0 : T.curve(p.s) * p.v * p.v * .24, aimV = p.v * Math.sin(p.psi) + push; // corners push you outwards
+      const bite = p.air ? 1.2 : (drift ? 4.2 : 10) * (1 - .42 * wet), limit = (drift ? 26 : 46) * car.grip * (1 - .36 * wet), pull = (aimV - p.vd) * bite;
+      p.g = clamp(pull, -limit, limit); p.vd += p.g * dt; p.d += p.vd * dt;
+      const loose = p.air ? 0 : clamp(Math.abs(aimV - p.vd) / 7 + (Math.abs(pull) > limit ? .25 : 0) + Math.abs(p.slip) * .9 - .3, 0, 1) * clamp((p.v - 12) / 25, 0, 1);
+      r.slide = mix(r.slide || 0, loose, Math.min(1, dt * 9)); // 0 gripping, 1 fully sideways
+      // Tail swing is a loose spring: it steps out, overshoots a little, and wags longer in the wet
+      const out = drift ? steer * .5 * Math.sqrt(car.drift || 1) : clamp((aimV - p.vd) / Math.max(18, p.v) * 1.5, -.3, .3) + steer * .04, stiff = 6.6 - 1.6 * wet;
+      p.slipV += ((out - p.slip) * stiff * stiff - 2 * (.62 - .24 * wet) * stiff * p.slipV) * dt; p.slip += p.slipV * dt;
       p.s += p.v * Math.cos(p.psi) * dt;
       const edge = HW - 1.05; r.scrape = false;
-      if (Math.abs(p.d) > edge) { const side = Math.sign(p.d); p.d = side * edge; if (p.psi * side > 0) p.psi *= .6; if (!p.air) { p.v *= 1 - .75 * dt; r.scrape = side; } }
+      if (Math.abs(p.d) > edge) { const side = Math.sign(p.d); p.d = side * edge; p.vd = Math.min(0, p.vd * side) * side * .5; if (p.psi * side > 0) p.psi *= .6; if (!p.air) { p.v *= 1 - .75 * dt; r.scrape = side; } }
       vertical(p, T, dt);
       if (p.landed && p.roll) { const bad = p.roll > .1 && p.roll < .88; p.roll = 0; if (bad) { p.v *= .55; emit('botch'); } }
-      if (p.landed > .5) { r.bestAir = Math.max(r.bestAir, p.landed); gain(p.landed * .5); emit('land', { air: p.landed }); }
-      if (p.air && p.y < T.at(T.y, p.s) - 7) { const g = T.gaps.find(g => p.s > g.s0 - 5 && p.s < g.s1 + 30) || T.gaps[0]; emit('fell', {}); Object.assign(p, { s: g.s0 - 145, d: 0, v: 46, roll: 0, spin: 0, psi: 0, slip: 0, air: false, vy: 0 }); p.y = T.ground(p.s, 0); }
+      if (p.landed > .5) { r.bestAir = Math.max(r.bestAir, p.landed); emit('land', { air: p.landed }); }
+      if (p.air && p.y < T.at(T.y, p.s) - 7) { const g = T.gaps.find(g => p.s > g.s0 - 5 && p.s < g.s1 + 30) || T.gaps[0]; emit('fell', {}); Object.assign(p, { s: g.s0 - 145, d: 0, v: 46, roll: 0, spin: 0, vd: 0, slipV: 0, psi: 0, slip: 0, air: false, vy: 0 }); p.y = T.ground(p.s, 0); }
       r.topV = Math.max(r.topV, p.v);
 
       // Walls: fit through the hole, or smash through and lose most of your speed
       for (const g of T.gates) if (!g.hit && p.s + 2.2 > g.s && p.s < g.s + 3) {
         g.hit = true; const off = p.d - r.hole(g);
-        if (Math.abs(off) < g.w - .9) { r.threaded++; gain(Math.abs(off) < .6 ? 1 : .5); emit('thread', { g, perfect: Math.abs(off) < .6 }); }
+        if (Math.abs(off) < g.w - .9) { r.threaded++; gain(Math.abs(off) < .6 ? 1 : .6); emit('thread', { g, perfect: Math.abs(off) < .6 }); }
         else { const power = p.v; p.v *= .3 + (car.armour || 0) * .07; r.walls++; emit('wall', { g, power }); }
       }
-      for (const k of T.tokens) if (!k.got && Math.abs(k.s - p.s) < 2.8 && Math.abs(k.d - p.d) < 2 && p.y - T.at(T.y, k.s) < 2.4) { k.got = true; gain(1); emit('token'); }
+      for (const k of T.tokens) if (!k.got && Math.abs(k.s - p.s) < 2.8 && Math.abs(k.d - p.d) < 1.7 && p.y - T.at(T.y, k.s) < 2.4) { k.got = true; gain(.7); emit('token'); }
       for (const g of T.gaps) if (!g.done && p.s > g.ring.s) { g.done = true; if (p.air && Math.hypot(p.d - g.ring.d, p.y + .6 - g.ring.y) < g.ring.r) { g.ring.got = true; r.rings++; gain(1.5); emit('ring', { g }); } }
 
       // The police stop
@@ -158,14 +170,14 @@
           if (c.mode !== 'follow') { ts = p.s - 3; lane = p.d + c.side * (p.s - c.s > 6 ? 4.4 : 2.5); side = 7.5; }
           const g = nextGate(c.s, 120); if (g) lane = r.hole(g) + clamp(c.d - r.hole(g), -.8, .8);
           if (c.mode === 'line') { if (c.hold) side = 5.5; if (c.hold || Math.abs(ts - c.s) < 1.6 && Math.abs(lane - c.d) < .9) { if (!c.hold) emit('pitwarn', { side: c.side }); c.hold += dt; if (c.hold > .75) { c.mode = 'lunge'; c.hold = 0; } } }
-          else if (c.mode === 'lunge') { lane = p.d; c.hold += dt; if (c.hold > .85) { c.mode = 'follow'; pitWait = 5 + R() * 3; c.v -= 10; r.dodged++; gain(1); emit('dodge'); } }
+          else if (c.mode === 'lunge') { lane = p.d; c.hold += dt; if (c.hold > .85) { c.mode = 'follow'; pitWait = 5 + R() * 3; c.v -= 10; r.dodged++; gain(.5); emit('dodge'); } }
           c.v += clamp(Math.min(COP_TOP, p.v + clamp((ts - c.s) * .9, -12, 13)) - c.v, -30 * dt, 24 * dt); if (nearGap(c.s, 170, 0)) c.v = Math.max(c.v, 54);
           const vd = clamp((lane - c.d) * 4, -side, side); c.d = clamp(c.d + vd * dt, -6.9, 6.9); c.psi += (vd / Math.max(20, c.v) - c.psi) * dt * 6; c.s += c.v * dt; vertical(c, T, dt);
           if (c.air && c.y < T.at(T.y, c.s) - 5) { c.out = .001; continue; }
           const a = p.s - c.s, b = p.d - c.d; if (Math.abs(p.y - c.y) > 1.3) continue;
           if (Math.abs(a) < 4.4 && Math.abs(b) < 1.98) {
             if (c.mode === 'lunge') { p.spinT = p.spin = 1.35 - (car.armour || 0) * .14; p.spinSide = Math.sign(b) || 1; p.v *= .72; c.v *= .7; c.mode = 'follow'; pitWait = 7 + R() * 4; r.pits++; emit('pit', { c }); }
-            else if (p.psi * -b > .035 * 1.9 && Math.abs(a) < 4) { c.out = .001; r.takedowns++; gain(1); pitWait = Math.max(pitWait, 4); emit('takedown', { c, power: p.v, side: -Math.sign(b) }); }
+            else if (p.vd * -b > 6 && Math.abs(a) < 4) { c.out = .001; r.takedowns++; gain(.5); pitWait = Math.max(pitWait, 4); emit('takedown', { c, power: p.v, side: -Math.sign(b) }); }
             else { if (a > 2.6) c.s = p.s - 4.45; else c.d = clamp(p.d - Math.sign(b || 1) * 2, -6.9, 6.9); }
           }
           for (const o of traffic) if (!o.out && o.s > 0 && Math.abs(o.s - c.s) < 4.2 && Math.abs(o.d - c.d) < 1.8) { c.out = .001; o.out = .001; emit('copcrash', { c, o }); }
@@ -205,9 +217,9 @@
         if (T.gaps.some(g => c.s > g.s0 - 60 && c.s < g.s1 + 60)) { c.s = -999; continue; }
         const a = p.s - c.s, b = p.d - c.d;
         if (Math.abs(a) < 4.3 && Math.abs(b) < 1.95 && p.y - c.y < 1.25) { c.out = .001; const hit = p.v; p.v *= c.dir < 0 ? .5 : .68; r.smashed++; emit('wreck', { c, power: hit, side: Math.sign(-b) || 1 }); }
-        else if (!c.near && a > 0 && a < 4 && Math.abs(b) < 3.3) { c.near = true; gain(.6); emit('near'); }
+        else if (!c.near && a > 0 && a < 4 && Math.abs(b) < 3.3) { c.near = true; gain(.15); emit('near'); }
       }
-      for (const o of T.props) if (!o.hit && Math.abs(o.s - p.s) < 2.9 && Math.abs(o.d - p.d) < 2.1 && p.y - T.at(T.y, o.s) < 1.3) { o.hit = true; p.v *= .95; gain(.5); r.smashed++; emit('smash', { o }); }
+      for (const o of T.props) if (!o.hit && Math.abs(o.s - p.s) < 2.9 && Math.abs(o.d - p.d) < 2.1 && p.y - T.at(T.y, o.s) < 1.3) { o.hit = true; p.v *= .95; r.smashed++; emit('smash', { o }); }
 
       if (!done) {
         r.place = 1 + rivals.filter(c => c.s > p.s).length;
@@ -221,10 +233,10 @@
       const f = p.s + p.v * .35; let lane = clamp(p.d, -4, 4);
       for (const o of [...traffic, ...rivals]) if (!o.out && o.s > p.s && o.s < p.s + 60 && Math.abs(o.d - lane) < 2.6) lane = o.d + (o.d > 0 ? -3.8 : 3.8);
       const w = nextGate(p.s, 170); if (w) lane = r.hole(w);
-      const st = clamp((lane - p.d) * .22 - T.curve(f) * p.v * .24 / .2 - p.psi * .5, -1, 1);
-      return [st, false, p.nitro > (r.police === 'wait' && p.s > T.stop - 700 ? .95 : .25) && Math.abs(T.curve(f)) < .004];
+      const st = clamp((lane - p.d) * .22 - T.curve(f) * p.v * .24 / .2 - p.vd / Math.max(20, p.v) * 1.6, -1, 1);
+      return [st, false, p.nitro > (r.police === 'wait' && p.s > T.stop - 1700 ? .95 : .3) && Math.abs(T.curve(f)) < .004];
     };
     return r;
   }
-  root.Racing = { UPGRADES, PRICES, COP_TOP, tune, TOKEN, BRIBE, DS, STEP, HW, TRACKS, CARS, build, Race, rng, clamp, mix };
+  root.Racing = { SHAPES, UPGRADES, PRICES, COP_TOP, tune, TOKEN, BRIBE, DS, STEP, HW, TRACKS, CARS, build, Race, rng, clamp, mix };
 })(typeof module === 'object' ? module.exports : window);

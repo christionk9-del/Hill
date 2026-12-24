@@ -37,6 +37,16 @@ const SHAPES = {
     body: [[-2.38, .9, .42, .9, .97], [-2.15, .96, .28, 1.0, 1.04], [-1.34, 1.0, .19, .98, 1.02], [-.6, .95, .17, .87, .94], [.3, .94, .17, .86, .93], [.95, .96, .17, .88, .95], [1.42, .99, .17, .88, .94], [2.0, .96, .18, .82, .88], [2.28, .92, .2, .74, .8], [2.36, .84, .24, .62, .68]],
     top: [[-1.9, .7, .98, 1.03, .48], [-1.4, .75, .97, 1.14, .54], [-.8, .79, .94, 1.29, .57], [-.25, .8, .92, 1.34, .59], [.1, .8, .91, 1.29, .59], [.45, .78, .91, 1.1, .6], [.8, .75, .9, .95, .58]],
     glass: { side: [-1, .55], front: [.14, .76], rear: [-1.78, -.86] } },
+  // Low, round and very wide, with a long nose and flared arches
+  kitsune: { tail: 'strip', wing: 1.02, wr: .37, wz: [1.36, -1.3], glow: 0xff2a9a, mark: '狐',
+    body: [[-2.2, .92, .36, .84, .9], [-1.98, 1.03, .22, .9, .97], [-1.3, 1.1, .12, .9, .97], [-.62, .95, .1, .74, .86], [.2, .92, .1, .69, .82], [.85, 1.0, .1, .76, .8], [1.36, 1.06, .1, .77, .79], [1.85, .99, .11, .62, .66], [2.18, .86, .13, .46, .5], [2.34, .66, .17, .36, .39]],
+    top: [[-1.75, .66, .92, .96, .4], [-1.35, .74, .9, 1.07, .48], [-.85, .79, .86, 1.19, .54], [-.35, .8, .83, 1.23, .57], [.05, .79, .81, 1.18, .57], [.45, .76, .8, 1.0, .58], [.85, .7, .79, .84, .55]],
+    glass: { side: [-.85, .6], front: [.12, .8], rear: [-1.6, -.72] } },
+  // Boxier, muscular shoulders, tall wing
+  oni: { tail: 'blades', wing: 1.08, tall: .16, wr: .37, wz: [1.4, -1.32], glow: 0x19d8ff, mark: '鬼',
+    body: [[-2.28, .93, .38, .94, 1.0], [-2.06, 1.01, .24, 1.0, 1.05], [-1.32, 1.07, .14, .96, 1.03], [-.6, .95, .12, .82, .92], [.25, .93, .12, .8, .9], [.9, .99, .12, .85, .89], [1.4, 1.05, .12, .84, .87], [1.95, 1.0, .12, .74, .78], [2.24, .92, .14, .62, .66], [2.36, .8, .18, .5, .54]],
+    top: [[-1.72, .68, .99, 1.03, .5], [-1.3, .75, .97, 1.2, .56], [-.8, .79, .93, 1.32, .59], [-.25, .8, .9, 1.35, .6], [.15, .79, .89, 1.29, .6], [.55, .77, .88, 1.08, .6], [.95, .73, .87, .92, .57]],
+    glass: { side: [-1, .68], front: [.22, .9], rear: [-1.6, -.86] } },
   sedan: { tail: 'plain', wing: 0, wr: .33, wz: [1.4, -1.35], low: 1,
     body: [[-2.3, .82, .42, .92, .98], [-2.1, .89, .3, .97, 1.03], [-1.35, .92, .22, .92, 1.0], [0, .91, .2, .88, .96], [1.4, .92, .2, .86, .94], [2.1, .87, .22, .74, .8], [2.3, .74, .28, .6, .64]],
     top: [[-1.85, .7, .98, 1.02, .55], [-1.2, .76, .96, 1.36, .6], [-.6, .78, .93, 1.45, .62], [.1, .78, .92, 1.43, .62], [.6, .77, .91, 1.2, .62], [1.15, .74, .9, .95, .6]],
@@ -112,6 +122,8 @@ window.makeCar = function (id, color, opt = {}) {
     if (S.tail === 'rings') { lamp(RING, k * .68, mid, .105, .105, .12); add(inner, CYL, M.dim, k * .68, mid, z - .04, .07, .02, .07).rotation.x = Math.PI / 2; }
     if (S.tail === 'quad') { lamp(RING, k * .7, mid, .085, .085, .12); lamp(RING, k * .44, mid, .072, .072, .12); }
     if (S.tail === 'bar') for (let i = 0; i < 3; i++) lamp(BOX, k * (.42 + i * .15), mid, .1, .17, .03);
+    if (S.tail === 'strip') { lamp(BOX, k * .47, mid + .02, .8, .045, .03); lamp(BOX, k * .8, mid - .05, .14, .1, .03); }
+    if (S.tail === 'blades') for (let i = 0; i < 3; i++) lamp(BOX, k * (.5 + i * .13), mid + .05 - i * .05, .3, .03, .03);
     if (S.tail === 'plain') lamp(BOX, k * .62, mid, .32, .14, .03);
     add(inner, BOX, M.head, k * N[1] * 1.02, N[3] + .1, N[0] - .24, .24, .045, .16).rotation.set(.5, k * .55, k * -.1);
     // Mirrors, side skirts and the intake behind the door
@@ -128,7 +140,7 @@ window.makeCar = function (id, color, opt = {}) {
   }
   add(inner, BOX, M.plate, 0, S.tail === 'rings' ? b + .07 : mid - .02, z - .062, .34, .16, .02);
   if (S.wing) {
-    const y = d + (S.tail === 'rings' ? .16 : .3), a = add(inner, BOX, M.carbon, 0, y, z + .16, S.wing * 1.9, .028, .34); a.rotation.x = .12; a.castShadow = true; add(inner, BOX, paint, 0, y + .035, z + .005, S.wing * 1.9, .02, .03);
+    const y = d + (S.tail === 'rings' ? .16 : .3) + (S.tall || 0), a = add(inner, BOX, M.carbon, 0, y, z + .16, S.wing * 1.9, .028, .34); a.rotation.x = .12; a.castShadow = true; add(inner, BOX, paint, 0, y + .035, z + .005, S.wing * 1.9, .02, .03);
     for (const k of [-1, 1]) { add(inner, BOX, M.carbon, k * S.wing * .95, y, z + .16, .025, .13, .38); add(inner, BOX, M.carbon, k * .5, (y + d) / 2 - .02, z + .2, .035, y - d + .08, .14); }
   } else add(inner, BOX, paint, 0, d + .03, z + .1, w * 1.7, .05, .16).rotation.x = .25;
   add(inner, BOX, M.black, 0, N[2] + .06, N[0] - .015, N[1] * 1.7, .12, .06);
@@ -140,10 +152,18 @@ window.makeCar = function (id, color, opt = {}) {
     const white = new THREE.MeshPhysicalMaterial({ color: lin(0xe8ebee), roughness: .3, clearcoat: 1 });
     for (const k of [-1, 1]) add(inner, BOX, white, k * .915, .66, -.05, .05, .46, 1.9); add(inner, BOX, white, 0, 1.455, -.35, 1.1, .03, .9); add(inner, BOX, M.black, 0, 1.52, -.35, 1.15, .06, .3); add(inner, BOX, M.black, 0, .55, N[0] + .06, 1.2, .4, .08);
   }
+  if (S.mark) { // painted door emblem and front canards
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'), hue = '#' + S.glow.toString(16).padStart(6, '0'); x.fillStyle = hue; x.beginPath(); x.moveTo(0, 96); x.lineTo(256, 58); x.lineTo(256, 70); x.lineTo(0, 118); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.moveTo(20, 90); x.lineTo(256, 48); x.lineTo(256, 53); x.lineTo(20, 97); x.fill(); x.font = '900 92px "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif'; x.lineWidth = 8; x.strokeStyle = '#0a0a0c'; x.textAlign = 'center'; x.strokeText(S.mark, 128, 94); x.fillText(S.mark, 128, 94);
+    const m = shared['mark' + id] = shared['mark' + id] || new THREE.MeshStandardMaterial({ map: Object.assign(new THREE.CanvasTexture(c), { encoding: THREE.sRGBEncoding }), transparent: true, roughness: .3, side: THREE.DoubleSide, depthWrite: false });
+    for (const k of [-1, 1]) { const o = add(inner, new THREE.PlaneGeometry(1.5, .75), m, k * .985, .55, -.02); o.rotation.y = k * Math.PI / 2; for (const h of [.34, .5]) { const f = add(inner, BOX, M.carbon, k * 1.0, h, 1.98, .16, .02, .3); f.rotation.x = -.2; } }
+  }
   g.wheels = [];
   for (const [i, wz] of S.wz.entries()) for (const k of [-1, 1]) { const p = new THREE.Group(), q = wheel(S.wr, S.low); p.position.set(k * .84, S.wr, wz); join(q, 'wheel' + S.wr + !!S.low); p.add(q); g.add(p); p.spin = q; p.front = i === 0; g.wheels.push(p); }
   const glowing = new THREE.Group(); g.lights.forEach(l => glowing.add(l)); g.lights = join(glowing, id + 'lights'); join(inner, id + (opt.stripes ? 's' : '') + (opt.police ? 'p' : '')); inner.add(...g.lights);
   if (opt.police) { shared.bar = shared.bar || { r: basic(0xff1020, 11), b: basic(0x1a50ff, 13), r0: basic(0x40060a), b0: basic(0x060c40) }; const l = add(inner, BOX, shared.bar.r, .3, 1.6, -.35, .5, .11, .24), q = add(inner, BOX, shared.bar.b, -.3, 1.6, -.35, .5, .11, .24); g.flash = on => { l.material = on ? shared.bar.r : shared.bar.r0; q.material = on ? shared.bar.b0 : shared.bar.b; }; }
+  // Neon under the sills
+  if (S.glow) { if (!shared.halo) { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.filter = 'blur(13px)'; x.fillStyle = '#fff'; x.fillRect(30, 26, 68, 76); shared.halo = new THREE.CanvasTexture(c); }
+    const c = lin(S.glow).multiplyScalar(.6); g.neon = add(g, new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shared.halo, color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 0, .045, 0, 4.4, 7, 1); g.neon.rotation.x = -Math.PI / 2; g.neon.renderOrder = 3; }
   // Soft contact shadow
   if (!shared.blob) { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.filter = 'blur(9px)'; x.fillStyle = '#000'; x.fillRect(26, 18, 76, 92); shared.blob = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: .85, depthWrite: false }); }
   g.blob = add(g, new THREE.PlaneGeometry(1, 1), shared.blob, 0, .03, 0, 3.1, 6, 1); g.blob.rotation.x = -Math.PI / 2; g.blob.renderOrder = 2;
