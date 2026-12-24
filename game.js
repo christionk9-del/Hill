@@ -8,6 +8,8 @@ if (save.v < 2) save.track = 0; // Neon Tokyo joined at the front of the list
 if (save.v < 3) { save.v = 3; save.music = true; } // the first tap on the music button used to switch it off by mistake
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
 
+save.song = 0; // every visit opens with the first song in the playlist
+
 /* ---------- Renderer and film-style post effects ---------- */
 const R = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }), gl2 = R.capabilities.isWebGL2;
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.autoClear = true;
