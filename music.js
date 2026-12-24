@@ -11,7 +11,8 @@ const SONGS = [
 ];
 window.Beats = function (ctx, out) {
   const bus = ctx.createGain(), comp = ctx.createDynamicsCompressor(), duck = ctx.createGain(), room = ctx.createDelay(1), fb = ctx.createGain(), wet = ctx.createGain();
-  comp.threshold.value = -16; comp.ratio.value = 4; bus.gain.value = 0; duck.connect(comp); comp.connect(bus); bus.connect(out); room.delayTime.value = .29; fb.gain.value = .34; wet.gain.value = .22; room.connect(fb).connect(room); room.connect(wet).connect(duck);
+  comp.threshold.value = -16; comp.ratio.value = 4; bus.gain.value = 0; duck.connect(comp); comp.connect(bus); const lift = ctx.createBiquadFilter(), limit = ctx.createDynamicsCompressor(); lift.type = 'peaking'; lift.frequency.value = 1100; lift.Q.value = .5; lift.gain.value = 6; limit.threshold.value = -7; limit.ratio.value = 20; limit.knee.value = 3; limit.attack.value = .002; limit.release.value = .12; bus.connect(lift).connect(limit).connect(out); // lifts the mids so phone speakers carry the tune
+  room.delayTime.value = .29; fb.gain.value = .34; wet.gain.value = .22; room.connect(fb).connect(room); room.connect(wet).connect(duck);
   const N = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), nd = N.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
   const crackle = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), cd = crackle.getChannelData(0); for (let i = 0; i < cd.length; i++) cd[i] = (Math.random() - .5) * .012 + (Math.random() < .00016 ? (Math.random() - .5) * .8 : 0);
   const vin = ctx.createBufferSource(), vg = ctx.createGain(); vin.buffer = crackle; vin.loop = true; vg.gain.value = .3; vin.connect(vg).connect(comp); vin.start();
@@ -32,7 +33,7 @@ window.Beats = function (ctx, out) {
     cowbell(t, m) { const g = env(t, .001, .13, .2), f = filt('bandpass', hz(m) * 2.4, 1.2, g); osc('square', hz(m), t, .22, f); osc('square', hz(m) * 1.49, t, .22, f); g.connect(room); },
     whistle(t, m, len) { const g = env(t, .05, .075, len), o = osc('sine', hz(m) * .97, t, len, g); o.frequency.exponentialRampToValueAtTime(hz(m), t + .07); osc('sawtooth', hz(m), t, len, filt('lowpass', 1300, 1, env(t, .05, .022, len))); g.connect(room); }
   };
-  const B = { songs: SONGS, i: 0, on: false, vol: .65, onsong: null }; let step = 0, at = 0, timer = 0;
+  const B = { songs: SONGS, i: 0, on: false, vol: .9, onsong: null }; let step = 0, at = 0, timer = 0;
   const BARS = 40; // then the next song
   function tick(S, n, t) {
     const d = 60 / S.bpm / 4, s = n % 16, bar = n / 16 | 0, sec = bar % 16, drums = bar >= 2 && !(sec === 15 && s >= 8) || bar >= BARS - 1 && false, full = bar >= 4, ch = S.chords[bar % 4], root = S.root, tt = t + (s % 2 ? d * S.swing * 2 : 0) + (Math.random() - .5) * .006;
