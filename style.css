@@ -55,3 +55,4 @@ h1{font-size:clamp(46px,12vw,84px);line-height:.84;max-width:3.4em;text-shadow:0
 #ragain{font-size:23px;min-height:54px}
 .row{display:flex;gap:10px}.row button{flex:1;min-height:54px;border-radius:6px;font-size:23px;font-style:italic;font-weight:700}#rmenu{background:#fff;color:#090d11}
 @media (prefers-reduced-motion:reduce){#heat{animation:none;background:#d3122b}#call.go{animation:show 1.1s}@keyframes show{0%,90%{opacity:1}}}
+@media (max-height:660px) and (orientation:portrait){#menu section{gap:6px;padding-top:8px;padding-bottom:calc(10px + var(--b))}#menu h1{font-size:36px}#ups button{min-height:50px;padding:2px}#menu .seg button{min-height:44px;padding:2px}#tracks button{font-size:16px}#go{min-height:48px}}
