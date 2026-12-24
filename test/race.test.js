@@ -14,7 +14,7 @@ for (const t of Racing.TRACKS) {
     const sum = k => res.reduce((a, q) => a + (q[1][k] || 0), 0);
     if (c.level === 5) assert(sum('escaped') >= 5, 'a fully tuned car should outrun the police');
     if (!c.level) assert(sum('escaped') < 3, 'a stock car should not outrun the police');
-    console.log(` ${c.name} ${pay ? 'pays ' : 'runs '}`, res.map(([r]) => `P${r.place} ${r.time.toFixed(0)}s`).join(' '), '| tokens at stop', res.map(q => q[2]).join(''), '| air', Math.max(...res.map(q => q[0].bestAir)).toFixed(1), ...['pit', 'dodge', 'pitwarn', 'escaped', 'takedown', 'copcrash', 'wall', 'thread', 'ring', 'fell', 'wreck'].map(k => k + ' ' + sum(k)));
+    console.log(` ${c.name} ${pay ? 'pays ' : 'runs '}`, res.map(([r]) => `P${r.place} ${r.time.toFixed(0)}s`).join(' '), '| tokens at stop', res.map(q => q[2]).join(''), '| points place', res.map(q => q[0].board().findIndex(b => b.you) + 1).join(''), res[0][0].board().map(b => b.name + ' ' + b.score).join(', '), '| air', Math.max(...res.map(q => q[0].bestAir)).toFixed(1), ...['pit', 'dodge', 'pitwarn', 'escaped', 'takedown', 'copcrash', 'wall', 'thread', 'ring', 'fell', 'wreck'].map(k => k + ' ' + sum(k)));
   }
 }
 console.log('ok');

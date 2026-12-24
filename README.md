@@ -7,6 +7,7 @@ A 3D street racer that runs in the browser. Open `index.html`; there is nothing 
 - **In the air:** the same Drift button does a barrel roll. Finish it before you land.
 - **Walls:** thread the lit holes, or smash through and lose most of your speed. Amber ones slide.
 - **Boost:** five tokens. You start with one, and neon shapes are the main way to earn more: hoops on the road and the holes in walls. Near misses, rolls, dodges and drifts add a little.
+- **Points:** drifts, holes, hoops and rings of fire score, and the five CPU cars score too. Values are in `POINTS` in `race.js`. Points are separate from race position.
 - **Grip:** each track has a `wet` value. Wet roads slide further and settle more slowly, and hard slides rumble (screen, sound and phone vibration where supported).
 - **Music:** five original beats, synthesised live in `music.js`. M or the Next button skips.
 - **Police:** halfway through, pay all your boost (at least 3 tokens) or be chased. They warn before each PIT manoeuvre: swerve or boost clear, or ram them first.
