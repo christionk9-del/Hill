@@ -62,7 +62,7 @@ function mats() {
     tyre: new THREE.MeshStandardMaterial({ color: lin(0x111214), roughness: .85 }), rim: new THREE.MeshStandardMaterial({ color: lin(0x9ba1a8), roughness: .22, metalness: 1 }), chrome: new THREE.MeshStandardMaterial({ color: lin(0xd0d4d8), roughness: .14, metalness: 1 }),
     red: basic(0xff1a08, 1.6), redHot: basic(0xff2410, 7), dim: basic(0x5a0804, 1), head: basic(0xf2f6ff, 6), amber: basic(0xff8a1c, 2)
   });
-  const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#e9edf2'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#1b4fc0'; x.fillRect(0, 0, 128, 12); x.fillStyle = '#16214d'; x.font = '700 38px Arial Narrow,Arial'; x.textAlign = 'center'; x.fillText('BIG AIR', 64, 52, 116);
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#e9edf2'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#1b4fc0'; x.fillRect(0, 0, 128, 12); x.fillStyle = '#16214d'; x.font = '700 38px Arial Narrow,Arial'; x.textAlign = 'center'; x.fillText('HONSHU', 64, 52, 116);
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; shared.plate = new THREE.MeshStandardMaterial({ map: t, roughness: .5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .22 });
   return shared;
 }

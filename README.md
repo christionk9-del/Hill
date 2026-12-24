@@ -1,4 +1,4 @@
-# Big Air Smash
+# Honshu Drift
 
 A 3D street racer that runs in the browser. Open `index.html`; there is nothing to build.
 
