@@ -1,15 +1,19 @@
 # Big Air Smash
 
-A draft one-touch 3D car jumping game that runs in the browser. Open `index.html`; there is nothing to build.
+A 3D street racer that runs in the browser. Open `index.html`; there is nothing to build.
 
-- **Hold** (touch, mouse or space bar) to drive. In the air, hold to spin back and release to tip forward.
-- Land in line with the slope, smash what is in the way and reach the finish before the fuel runs out.
-- 12 levels, 6 vehicles, 3 stars per level. Progress is saved in the browser.
+- **Steer:** hold the left or right side of the screen, or use the arrow keys. The car accelerates by itself.
+- **Nitro:** the Nitro button or Space. **Drift/brake:** the Drift button, Down or Shift.
+- Beat five rivals, dodge traffic, smash barriers and jump the broken bridge.
+- 3 tracks, 3 cars. Best times are saved in the browser.
 
 | File | What it holds |
 | --- | --- |
-| `sim.js` | Physics, vehicles and level layouts. Edit `CARS` and `LEVELS` to change the game. |
-| `game.js` | Graphics, sound, menus and controls |
-| `test/levels.test.js` | A bot that checks every level can be won in every vehicle: `node test/levels.test.js` |
+| `race.js` | Tracks, cars, driving, rivals and traffic. Edit `TRACKS` and `CARS` to change the game. |
+| `car.js` | Car models, generated in code |
+| `world.js` | Road, terrain, city, trees and sky, generated in code |
+| `game.js` | Rendering, effects, sound, dials and controls |
+| `test/race.test.js` | Drives every track in every car: `node test/race.test.js` |
+| `classic/` | The first version: the one-touch ramp jumping game |
 
 Uses [three.js](https://threejs.org) r128 (MIT, in `vendor/`).

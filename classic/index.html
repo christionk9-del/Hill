@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Big Air Smash</title>
+<meta name="claude:search" content="Big Air Smash is a one-touch 3D car stunt game. Hold to drive, launch off ramps, flip in the air and smash through crates, buses and walls to reach the finish. It has 12 levels, six vehicles to unlock with coins, and three star goals per level. A ramp jumping game in the style of mobile car jump games.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Figtree:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Game view. Hold the screen or the space bar to drive."></canvas>
+
+<div id="hud" hidden>
+  <div class="row">
+    <button id="quit" aria-label="Back to garage"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div id="mid">
+      <div id="lname"></div>
+      <div id="prog"><i></i></div>
+    </div>
+    <button id="again" aria-label="Restart level"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 3v5h-5"/></svg></button>
+  </div>
+  <div id="call" role="status"></div>
+  <div id="hint"></div>
+  <div id="dash">
+    <div id="speed"><b>0</b> km/h</div>
+    <div id="fuel"><span>Fuel</span><div><i></i></div></div>
+    <div class="coin" id="runcoins">0</div>
+  </div>
+</div>
+
+<main id="home">
+  <header>
+    <h1>Big Air Smash</h1>
+    <div class="tools"><div class="coin" id="bank">0</div>
+    <button id="sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button></div>
+  </header>
+  <section id="garage">
+    <div class="pick">
+      <button id="prev" aria-label="Previous vehicle"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2 id="cname"></h2>
+      <button id="next" aria-label="Next vehicle"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <dl id="stats"></dl>
+    <div id="levels" aria-label="Levels"></div>
+    <button id="play" class="big"></button>
+  </section>
+</main>
+
+<section id="result" hidden aria-live="polite">
+  <h2 id="rtitle"></h2>
+  <ul id="goals"></ul>
+  <p id="rcoins" class="coin"></p>
+  <div class="row"><button id="rhome" class="big alt">Garage</button><button id="rgo" class="big"></button></div>
+</section>
+
+<script src="../vendor/three.min.js"></script>
+<script src="sim.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

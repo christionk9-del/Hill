@@ -3,59 +3,45 @@
 <head>
 <meta charset="utf-8">
 <title>Big Air Smash</title>
-<meta name="claude:search" content="Big Air Smash is a one-touch 3D car stunt game. Hold to drive, launch off ramps, flip in the air and smash through crates, buses and walls to reach the finish. It has 12 levels, six vehicles to unlock with coins, and three star goals per level. A ramp jumping game in the style of mobile car jump games.">
+<meta name="claude:search" content="Big Air Smash is a 3D street racing game played from behind the car. Steer through a wet neon city at night, a stormy coast road and a snowy mountain pass, dodge traffic, use nitro, jump a broken bridge and beat five rivals to the finish. Has a speedometer, minimap, three cars and paint colours. An arcade racer with stunt jumps.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Figtree:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:ital,wght@0,600;1,700;1,800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="view" aria-label="Game view. Hold the screen or the space bar to drive."></canvas>
+<canvas id="view" aria-label="Race view. Press the left or right side to steer, or use the arrow keys."></canvas>
+<div id="load"><b>Big Air Smash</b><span>Building the track</span></div>
 
 <div id="hud" hidden>
-  <div class="row">
-    <button id="quit" aria-label="Back to garage"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div id="mid">
-      <div id="lname"></div>
-      <div id="prog"><i></i></div>
-    </div>
-    <button id="again" aria-label="Restart level"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 3v5h-5"/></svg></button>
-  </div>
+  <div id="place"><b>6</b><span>/6</span></div>
+  <div id="time">0:00.00</div>
+  <button id="quit" aria-label="Leave race"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <div id="call" role="status"></div>
+  <canvas id="map" width="240" height="240" aria-hidden="true"></canvas>
+  <canvas id="dial" width="360" height="360" aria-hidden="true"></canvas>
+  <div id="pads"><button id="brake">Drift</button><button id="nitro">Nitro</button></div>
   <div id="hint"></div>
-  <div id="dash">
-    <div id="speed"><b>0</b> km/h</div>
-    <div id="fuel"><span>Fuel</span><div><i></i></div></div>
-    <div class="coin" id="runcoins">0</div>
-  </div>
 </div>
 
-<main id="home">
-  <header>
-    <h1>Big Air Smash</h1>
-    <div class="tools"><div class="coin" id="bank">0</div>
-    <button id="sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button></div>
-  </header>
-  <section id="garage">
-    <div class="pick">
-      <button id="prev" aria-label="Previous vehicle"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <h2 id="cname"></h2>
-      <button id="next" aria-label="Next vehicle"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-    </div>
+<main id="menu" hidden>
+  <header><h1>Big Air Smash</h1><button id="sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button></header>
+  <section>
+    <div id="cars" class="seg" aria-label="Car"></div>
     <dl id="stats"></dl>
-    <div id="levels" aria-label="Levels"></div>
-    <button id="play" class="big"></button>
+    <div id="paints" aria-label="Paint"></div>
+    <div id="tracks" class="seg" aria-label="Track"></div>
+    <button id="go">Race</button>
   </section>
 </main>
 
 <section id="result" hidden aria-live="polite">
-  <h2 id="rtitle"></h2>
-  <ul id="goals"></ul>
-  <p id="rcoins" class="coin"></p>
-  <div class="row"><button id="rhome" class="big alt">Garage</button><button id="rgo" class="big"></button></div>
+  <p id="rplace"></p><h2 id="rtitle"></h2><dl id="rstats"></dl>
+  <div class="row"><button id="rmenu">Garage</button><button id="ragain">Race again</button></div>
 </section>
-
 <script src="vendor/three.min.js"></script>
-<script src="sim.js"></script>
+<script src="race.js"></script>
+<script src="car.js"></script>
+<script src="world.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
