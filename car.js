@@ -136,9 +136,14 @@ window.makeCar = function (id, color, opt = {}) {
     const strip = (rows, f, lift) => { const p = [], ix = []; for (let i = 0; i <= 60; i++) { const zz = lerp(rows[0][0], rows[rows.length - 1][0], i / 60); let j = 0; while (j < rows.length - 2 && rows[j + 1][0] < zz) j++; const r = curve(rows, j + (zz - rows[j][0]) / (rows[j + 1][0] - rows[j][0])), y = r[f] + lift; p.push(k * .07, y, zz, k * .24, y - .004, zz); if (i) { const n = i * 2; ix.push(n - 2, n, n - 1, n - 1, n, n + 1); } } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); q.setIndex(ix); q.computeVertexNormals(); return q; };
     const m = g.stripe = g.stripe || Object.assign(paint.clone(), { color: lin(opt.stripes), side: THREE.DoubleSide }); inner.add(new THREE.Mesh(strip(S.body, 4, .026), m)); inner.add(new THREE.Mesh(strip(S.top.slice(2, 5), 3, .02), m));
   }
+  if (opt.police) { // white doors and roof; the light bar is added after the parts are joined
+    const white = new THREE.MeshPhysicalMaterial({ color: lin(0xe8ebee), roughness: .3, clearcoat: 1 });
+    for (const k of [-1, 1]) add(inner, BOX, white, k * .915, .66, -.05, .05, .46, 1.9); add(inner, BOX, white, 0, 1.455, -.35, 1.1, .03, .9); add(inner, BOX, M.black, 0, 1.52, -.35, 1.15, .06, .3); add(inner, BOX, M.black, 0, .55, N[0] + .06, 1.2, .4, .08);
+  }
   g.wheels = [];
   for (const [i, wz] of S.wz.entries()) for (const k of [-1, 1]) { const p = new THREE.Group(), q = wheel(S.wr, S.low); p.position.set(k * .84, S.wr, wz); join(q, 'wheel' + S.wr + !!S.low); p.add(q); g.add(p); p.spin = q; p.front = i === 0; g.wheels.push(p); }
-  const glowing = new THREE.Group(); g.lights.forEach(l => glowing.add(l)); g.lights = join(glowing, id + 'lights'); join(inner, id + (opt.stripes ? 's' : '')); inner.add(...g.lights);
+  const glowing = new THREE.Group(); g.lights.forEach(l => glowing.add(l)); g.lights = join(glowing, id + 'lights'); join(inner, id + (opt.stripes ? 's' : '') + (opt.police ? 'p' : '')); inner.add(...g.lights);
+  if (opt.police) { shared.bar = shared.bar || { r: basic(0xff1020, 11), b: basic(0x1a50ff, 13), r0: basic(0x40060a), b0: basic(0x060c40) }; const l = add(inner, BOX, shared.bar.r, .3, 1.6, -.35, .5, .11, .24), q = add(inner, BOX, shared.bar.b, -.3, 1.6, -.35, .5, .11, .24); g.flash = on => { l.material = on ? shared.bar.r : shared.bar.r0; q.material = on ? shared.bar.b0 : shared.bar.b; }; }
   // Soft contact shadow
   if (!shared.blob) { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.filter = 'blur(9px)'; x.fillStyle = '#000'; x.fillRect(26, 18, 76, 92); shared.blob = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: .85, depthWrite: false }); }
   g.blob = add(g, new THREE.PlaneGeometry(1, 1), shared.blob, 0, .03, 0, 3.1, 6, 1); g.blob.rotation.x = -Math.PI / 2; g.blob.renderOrder = 2;

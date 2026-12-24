@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Big Air Smash</title>
-<meta name="claude:search" content="Big Air Smash is a 3D street racing game played from behind the car. Steer through a wet neon city at night, a stormy coast road and a snowy mountain pass, dodge traffic, use nitro, jump a broken bridge and beat five rivals to the finish. Has a speedometer, minimap, three cars and paint colours. An arcade racer with stunt jumps.">
+<meta name="claude:search" content="Big Air Smash is a 3D street racing game played from behind the car. Steer through a wet neon city at night, a stormy coast road and a snowy mountain pass, thread holes in walls, jump broken bridges, bribe or outrun the police and beat five rivals to the finish. Has a speedometer, minimap, three cars and paint colours. An arcade racer with stunt jumps.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:ital,wght@0,600;1,700;1,800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -21,13 +21,15 @@
   <canvas id="dial" width="360" height="360" aria-hidden="true"></canvas>
   <div id="pads"><button id="brake">Drift</button><button id="nitro">Nitro</button></div>
   <div id="hint"></div>
+  <div id="offer" hidden role="alertdialog" aria-labelledby="otitle"><h2 id="otitle">Police ahead</h2><p id="otext"></p><div class="row"><button id="pay"></button><button id="run">Run for it</button></div><div id="otime"><i></i></div></div>
+  <div id="heat" hidden>Police in pursuit</div>
 </div>
 
 <main id="menu" hidden>
-  <header><h1>Big Air Smash</h1><button id="sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button></header>
+  <header><h1>Big Air Smash</h1><div class="tools"><b id="cash"></b><button id="sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button></div></header>
   <section>
     <div id="cars" class="seg" aria-label="Car"></div>
-    <dl id="stats"></dl>
+    <div id="ups" aria-label="Upgrades"></div>
     <div id="paints" aria-label="Paint"></div>
     <div id="tracks" class="seg" aria-label="Track"></div>
     <button id="go">Race</button>
