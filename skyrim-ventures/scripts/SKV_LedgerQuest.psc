@@ -301,7 +301,7 @@ EndFunction
 float Function PortfolioValue()
 	float total = 0.0
 	int i = 0
-	while i < BusinessCount()
+	while i < BusinessCount() && Ready
 		total += Owned[i] * SellPrice(i)
 		i += 1
 	endwhile
@@ -333,11 +333,43 @@ Function OpenLedger()
 			CollectDividends()
 		elseif choice == 6
 			HelpMenu.Show()
+		elseif choice == 7
+			OpenBank()
 		else
 			done = true
 		endif
 	endwhile
 	MenuOpen = false
+EndFunction
+
+; Looked up by ID instead of a property, because a property added in an update
+; may stay empty on saves where this quest is already running.
+Function OpenBank()
+	SKV_BankQuest bank = Game.GetFormFromFile(0x803, "SkyrimVentures.esp") as SKV_BankQuest
+	if bank
+		bank.OpenBank()
+	endif
+EndFunction
+
+bool Function IsMenuOpen()
+	return MenuOpen
+EndFunction
+
+; Takes shares worth at least the amount if possible, and returns their value
+int Function SeizeShares(int amount)
+	int total = 0
+	int i = 0
+	while i < BusinessCount() && total < amount && Ready
+		int each = SellPrice(i)
+		int count = (amount - total + each - 1) / each
+		if count > Owned[i]
+			count = Owned[i]
+		endif
+		Owned[i] = Owned[i] - count
+		total += count * each
+		i += 1
+	endwhile
+	return total
 EndFunction
 
 Function CollectDividends()

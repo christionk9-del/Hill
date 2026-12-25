@@ -1,8 +1,8 @@
 # Skyrim Ventures
 
-An investing mod for Skyrim Special Edition and Anniversary Edition on PC. Buy shares in five businesses, collect weekly dividends, and ride out booms and disasters. It needs no other mods and no SKSE.
+An investing mod for Skyrim Special Edition and Anniversary Edition on PC. Buy shares in five businesses, collect weekly dividends, save or borrow at the bank, and deal with debt collectors if you don't pay. It needs no other mods and no SKSE.
 
-**Status:** first version. The compiled scripts pass automated tests outside the game, but it has not been run in Skyrim yet. Test it on a copy of your save.
+**Status:** version 2. The compiled scripts pass automated tests outside the game, but it has not been run in Skyrim yet. Test it on a copy of your save.
 
 ## Install
 
@@ -28,12 +28,26 @@ By hand: extract the zip into Skyrim's `Data` folder and enable `SkyrimVentures.
 - Selling costs a 10 percent fee.
 - A boom doubles dividends. Trouble stops them and cuts the share price. Wait two to four weeks, or pay to fix it.
 
+## The bank
+
+- Savings earn 1 percent a week, up to 200 gold a week.
+- Borrow 1,000, 5,000 or 10,000 gold, one loan at a time. There is a 5 percent fee up front and 6 percent interest a week. Debt stops growing at twice the amount borrowed.
+- Loans are due in four to five weeks. You can repay early, in full or in part.
+- If a loan is overdue, the bank takes your savings. If you still owe money, collectors come every week, when you are outdoors and not fighting or riding.
+- You can pay in full, pay half, hand over shares, or fight. Two attack the first time, then three, then four. Killing them does not clear the debt.
+- The collectors are the game's own levelled bandits, so they are named "Bandit".
+
+## Updating from version 1
+
+Save, exit the game, replace the old mod with the new zip, and load your save. Your shares and dividends carry over.
+
 ## Quick test
 
 1. Open the console with `~` and enter `player.additem f 20000`.
 2. Buy shares, then check that your gold drops by the right amount.
 3. Wait eight in-game days. You should see a dividend message.
 4. Open the ledger, collect the dividends, then save, reload and check that your shares are still there.
+5. To test the collectors, borrow 1,000 gold, spend it or drop it, keep no savings, and wait 36 days. Then go outdoors, away from towns, and wait up to an hour.
 
 ## Removing it
 
@@ -41,4 +55,4 @@ Scripted mods leave data in saves. Go back to a save from before you installed i
 
 ## Changing it
 
-The tuning numbers are at the top of `scripts/SKV_LedgerQuest.psc`. Changes to them apply to existing saves. `build.sh` compiles the scripts, generates the plugin, runs the tests and makes the zip. `build/stubs` holds only the function declarations the compiler needs, not Bethesda's sources.
+The tuning numbers are at the top of `scripts/SKV_LedgerQuest.psc` and `scripts/SKV_BankQuest.psc`. Changes to them apply to existing saves. `build.sh` compiles the scripts, generates the plugin, runs the tests and makes the zip. `build/stubs` holds only the function declarations the compiler needs, not Bethesda's sources.

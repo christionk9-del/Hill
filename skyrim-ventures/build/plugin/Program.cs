@@ -14,6 +14,8 @@ mod.ModHeader.Author = "Skyrim Ventures";
 FormKey Vanilla(uint id) => new(skyrim, id);
 var gold = Vanilla(0x00000F);
 var player = Vanilla(0x000014);
+// LvlBanditMelee1H, a levelled NPC that scales with the player
+var bandit = Vanilla(0x03DECB);
 var voiceSlot = Vanilla(0x025BEE);
 
 // FormIDs are pinned so that later versions keep working with existing saves.
@@ -36,7 +38,7 @@ Message Menu(uint id, string editorId, string title, string text, params string[
 var main = Menu(0x810, "SKV_MainMenu", "Business Ledger",
     "Dividends to collect: %.0f gold\nShares would sell for: %.0f gold\nDays until next payday: %.0f\nYour gold: %.0f",
     "The Bannered Mare", "Riverwood Trader", "Warmaiden's", "Left Hand Mine", "East Empire Company",
-    "Collect dividends", "How this works", "Close");
+    "Collect dividends", "How this works", "Bank", "Close");
 var help = Menu(0x811, "SKV_HelpMenu", "How this works",
     "Buy shares in a business and it pays you a dividend every seven days. Collect dividends here.\n\n" +
     "Share prices move every week. Selling costs a one-tenth broker's fee.\n\n" +
@@ -46,6 +48,39 @@ var help = Menu(0x811, "SKV_HelpMenu", "How this works",
 var noGold = Menu(0x812, "SKV_NoGoldMenu", "Business Ledger", "You don't have enough gold for that.", "Back");
 var noShares = Menu(0x813, "SKV_NoSharesMenu", "Business Ledger", "You don't own any shares in this business.", "Back");
 var soldOut = Menu(0x814, "SKV_SoldOutMenu", "Business Ledger", "You already own every share on offer in this business.", "Back");
+
+string[] bankButtons(string third) => new[] { "Deposit", "Withdraw", third, "How the bank works", "Back" };
+string[] amounts(string last) => new[] { "100", "1,000", "10,000", last, "Back" };
+var bankMenus = new (string Property, Message Menu)[]
+{
+    ("BankMenu", Menu(0x850, "SKV_BankMenu", "Bank",
+        "Savings: %.0f gold\nYour gold: %.0f", bankButtons("Borrow"))),
+    ("LoanMenu", Menu(0x851, "SKV_LoanMenu", "Bank",
+        "Savings: %.0f gold\nYou owe: %.0f gold\nDays until it's due: %.0f\nYour gold: %.0f", bankButtons("Repay loan"))),
+    ("OverdueMenu", Menu(0x852, "SKV_OverdueMenu", "Bank",
+        "Your loan is overdue, and collectors will come for it.\n\nSavings: %.0f gold\nYou owe: %.0f gold\nYour gold: %.0f",
+        bankButtons("Repay loan"))),
+    ("DepositMenu", Menu(0x853, "SKV_DepositMenu", "Deposit",
+        "How much do you want to deposit?\n\nYour gold: %.0f\nSavings: %.0f gold", amounts("Everything"))),
+    ("WithdrawMenu", Menu(0x854, "SKV_WithdrawMenu", "Withdraw",
+        "How much do you want to withdraw?\n\nSavings: %.0f gold", amounts("Everything"))),
+    ("BorrowMenu", Menu(0x855, "SKV_BorrowMenu", "Borrow",
+        "How much do you want to borrow?\n\nThe bank adds a fee of 5 gold per 100 now, then interest of 6 per 100 every week. You have at least four weeks to repay.",
+        "1,000", "5,000", "10,000", "Back")),
+    ("RepayMenu", Menu(0x856, "SKV_RepayMenu", "Repay loan",
+        "How much do you want to repay?\n\nYou owe: %.0f gold\nYour gold: %.0f", amounts("As much as I can"))),
+    ("HelpMenu", Menu(0x857, "SKV_BankHelpMenu", "How the bank works",
+        "Savings earn 1 gold per 100 every week, up to 200 gold a week.\n\n" +
+        "You can have one loan at a time. You can repay it early, in full or in part.\n\n" +
+        "If a loan is overdue, the bank takes your savings first. If you still owe money, it sends collectors every week. They find you outdoors, and more come each time you refuse. Killing them doesn't clear the debt.",
+        "Back")),
+    ("CollectorMenu", Menu(0x858, "SKV_CollectorMenu", "Debt collectors",
+        "Collectors have tracked you down. They'll leave if you clear at least half of what you owe.\n\nYou owe: %.0f gold\nYour gold: %.0f\nYour shares would sell for: %.0f gold",
+        "Pay in full", "Pay half", "Hand over shares", "Refuse and fight")),
+    ("NoGoldMenu", noGold),
+    ("NoSavingsMenu", Menu(0x859, "SKV_NoSavingsMenu", "Bank", "You don't have any savings.", "Back")),
+    ("NoSharesMenu", Menu(0x85A, "SKV_NothingToSeizeMenu", "Debt collectors", "You don't own any shares.", "Back")),
+};
 
 (string Id, string Name, string About, string Boom, string Trouble, string Fix)[] businesses =
 {
@@ -111,6 +146,24 @@ var quest = new Quest(questKey, SkyrimRelease.SkyrimSE)
 };
 quest.VirtualMachineAdapter.Scripts.Add(questScript);
 mod.Quests.Add(quest);
+
+var bankScript = new ScriptEntry { Name = "SKV_BankQuest" };
+bankScript.Properties.AddRange(new ScriptProperty[]
+{
+    Obj("PlayerRef", player), Obj("Gold001", gold), Obj("LedgerQuest", questKey), Obj("CollectorBase", bandit),
+});
+foreach (var (property, menu) in bankMenus) bankScript.Properties.Add(Obj(property, menu.FormKey));
+// SKV_LedgerQuest looks this quest up by ID 0x803.
+var bank = new Quest(Own(0x803), SkyrimRelease.SkyrimSE)
+{
+    EditorID = "SKV_BankQuest",
+    Name = "Skyrim Ventures Bank",
+    Flags = Quest.Flag.StartGameEnabled | Quest.Flag.RunOnce,
+    NextAliasID = 0,
+    VirtualMachineAdapter = new QuestAdapter(),
+};
+bank.VirtualMachineAdapter.Scripts.Add(bankScript);
+mod.Quests.Add(bank);
 
 var effectScript = new ScriptEntry { Name = "SKV_LedgerEffect" };
 effectScript.Properties.Add(Obj("LedgerQuest", questKey));

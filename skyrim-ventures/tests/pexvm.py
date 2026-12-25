@@ -227,7 +227,7 @@ class Script:
                     put(a[0], arr[i])
                 else:
                     v = get(a[2])
-                    if type(arr[i]) is not type(v):
+                    if type(arr[i]) in (int, float, bool, str) and type(arr[i]) is not type(v):
                         raise TypeError(f"{where}: storing {v!r} over {arr[i]!r}")
                     arr[i] = v
             else:
