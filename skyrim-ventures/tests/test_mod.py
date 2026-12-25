@@ -1,16 +1,22 @@
 """Runs the compiled scripts, wired up from the real plugin file.
 
-usage: python3 test_mod.py <plugin.esp> <pex dir>
+usage: python3 test_mod.py <plugin.esp> <pex dir> [checks|shares|loans|land|caravan]
 """
 import math, random, re, statistics, sys
 import esp
 from pexvm import Pex, Script
 
 ESP, PEX = sys.argv[1:3]
+PART = sys.argv[3] if len(sys.argv) > 3 else "checks"
 RECS = {r["id"]: r for r in esp.read(ESP)}
+TAX_PEX = Pex(f"{PEX}/SKV_TaxQuest.pex")
+HOLDS = (0x267EA, 0x2816C, 0x29DB0, 0x2816B)
+CARAVAN_PEX = Pex(f"{PEX}/SKV_CaravanQuest.pex")
+ESTATE_PEX = Pex(f"{PEX}/SKV_EstateQuest.pex")
 BANK_PEX = Pex(f"{PEX}/SKV_BankQuest.pex")
 QUEST_PEX, EFFECT_PEX = Pex(f"{PEX}/SKV_LedgerQuest.pex"), Pex(f"{PEX}/SKV_LedgerEffect.pex")
 F = lambda r, t: [d for k, d in r["fields"] if k == t]
+FRONT = ("Business shares", "Khajiit caravan", "Land and farms", "Bank", "Taxes", "Close")
 byedid = {F(r, "EDID")[0][:-1].decode(): r for r in RECS.values() if F(r, "EDID")}
 
 
@@ -25,8 +31,20 @@ class Menu:
         used = self.text.count("%.0f")
         assert all(a == 0 for a in args[used:]), f"{self.name}: more values than placeholders"
         self.w.shown.append((self.name, self.text % args[:used], args[:used]))
+        if len(self.buttons) == 1 and self.w.clicks[:1] != self.buttons:
+            return 0  # dismiss simple pop-ups
         want = self.w.clicks.pop(0) if self.w.clicks else self.buttons[-1]
         return self.buttons.index(want)
+
+
+class Crime:
+    gold = 0
+
+    def call(self, fn, *a):
+        if fn.lower() == "getcrimegold":
+            return self.gold
+        assert fn.lower() == "modcrimegold" and a[0] > 0 and a[1] is False
+        self.gold += a[0]
 
 
 class Thug:
@@ -81,13 +99,14 @@ class World:
     def __init__(self, gold=10000, seed=1, day=57.3):
         self.rng, self.day, self.controls = random.Random(seed), day, True
         self.player, self.shown, self.clicks, self.notes = Player(gold), [], [], []
-        self.rt = self.gt = self.bt = None
+        self.rt = self.gt = self.bt = self.lt = self.ct = self.tt = None
+        self.crime = {h: Crime() for h in HOLDS}
         st = {("utility", "getcurrentgametime"): lambda: self.day,
               ("utility", "randomfloat"): self.rng.uniform,
               ("utility", "randomint"): self.rng.randint,
               ("math", "floor"): math.floor, ("math", "ceiling"): math.ceil,
               ("game", "ismovementcontrolsenabled"): lambda: self.controls,
-              ("game", "getformfromfile"): lambda i, f: {(0x803, "SkyrimVentures.esp"): self.bank}[i, f],
+              ("game", "getformfromfile"): lambda i, f: {0x803: self.bank, 0x804: self.land, 0x805: self.van, 0x806: self.tax, 0x815: self.res(0x1000815)}[i] if f == "SkyrimVentures.esp" else None,
               ("utility", "wait"): lambda s: None,
               ("math", "sin"): lambda d: math.sin(math.radians(d)),
               ("math", "cos"): lambda d: math.cos(math.radians(d)),
@@ -96,11 +115,16 @@ class World:
                "registerforsingleupdategametime": lambda h: setattr(self, "gt", self.day + h / 24)}
         self.q = Script(QUEST_PEX, st, nat)
         self.bank = Script(BANK_PEX, st, {"registerforsingleupdategametime": lambda h: setattr(self, "bt", self.day + h / 24)})
+        self.land = Script(ESTATE_PEX, st, {"registerforsingleupdategametime": lambda h: setattr(self, "lt", self.day + h / 24)})
+        self.van = Script(CARAVAN_PEX, st, {"registerforsingleupdategametime": lambda h: setattr(self, "ct", self.day + h / 24)})
+        self.tax = Script(TAX_PEX, st, {"registerforsingleupdategametime": lambda h: setattr(self, "tt", self.day + h / 24)})
         # Fill properties exactly as the plugin's VMAD does
-        for name, inst in (("SKV_LedgerQuest", self.q), ("SKV_BankQuest", self.bank)):
+        for name, inst in (("SKV_LedgerQuest", self.q), ("SKV_BankQuest", self.bank), ("SKV_EstateQuest", self.land), ("SKV_CaravanQuest", self.van), ("SKV_TaxQuest", self.tax)):
             for k, v in esp.vmad(F(byedid[name], "VMAD")[0])[2][name].items():
                 inst.setprop(k, [self.res(x) for x in v] if isinstance(v, list) else self.res(v))
         self.bank.call("OnInit")
+        self.land.call("OnInit")
+        self.tax.call("OnInit")
         self.e = Script(EFFECT_PEX, st)
         self.e.setprop("LedgerQuest", self.q)
         self.q.call("OnInit")
@@ -110,6 +134,10 @@ class World:
             return self.player
         if fid == byedid["SKV_LedgerQuest"]["id"]:
             return self.q
+        if fid == byedid["SKV_EstateQuest"]["id"]:
+            return self.land
+        if fid in self.crime:
+            return self.crime[fid]
         r = RECS.get(fid)
         return Menu(self, r) if r and r["type"] == "MESG" else fid
 
@@ -120,17 +148,20 @@ class World:
 
     def wait(self, days):
         end = self.day + days
-        while min(self.gt or 1e9, self.bt or 1e9) <= end:
-            if (self.gt or 1e9) <= (self.bt or 1e9):
-                self.day, self.gt = max(self.day, self.gt), None
-                self.q.call("OnUpdateGameTime")
-            else:
-                self.day, self.bt = max(self.day, self.bt), None
-                self.bank.call("OnUpdateGameTime")
+        timers = {"gt": self.q, "bt": self.bank, "lt": self.land, "ct": self.van, "tt": self.tax}
+        while True:
+            t = min(timers, key=lambda k: getattr(self, k) or 1e9)
+            if (getattr(self, t) or 1e9) > end:
+                break
+            self.day = max(self.day, getattr(self, t))
+            setattr(self, t, None)
+            timers[t].call("OnUpdateGameTime")
         self.day = end
 
     def ledger(self, *clicks):
         self.clicks, self.shown = list(clicks), []
+        if clicks and clicks[0] not in FRONT:
+            self.clicks.insert(0, "Business shares")
         self.e.call("OnEffectStart", self.player, self.player)
         self.update()
         assert not self.clicks, f"unused clicks {self.clicks}"
@@ -160,7 +191,7 @@ def test_plugin():
                 assert set(props) == want, "every script property is filled"
                 for x in props.values():
                     for i in x if isinstance(x, list) else [x]:
-                        assert i in RECS or i in (0x14, 0xF, 0x3DECB)
+                        assert i in RECS or i in (0x14, 0xF, 0x3DECB, *HOLDS)
     for r in recs:
         if r["type"] == "MESG":
             t = F(r, "DESC")[0][:-1].decode()
@@ -203,7 +234,7 @@ def test_events():
         st = w.var("Status")[4]
         d = w.var("Dividends")
         w.ledger(EEC)
-        seen.add(w.shown[1][0])
+        seen.add(w.shown[2][0])
         if st == 2:
             w.wait(7 * 0.99)
             g = w.player.gold
@@ -328,6 +359,165 @@ def test_bank_long_absence():
     assert w.bank.v["nextweek"] > w.day and w.bank.v["debt"] <= 20000
 
 
+LAND = "Land and farms"
+
+
+def test_land():
+    w = World(gold=6900, seed=3); w.update(); L = w.land.v
+    w.ledger(LAND, "How land works", "Collect income")
+    assert "SKV_NoIncomeMenu" in [s[0] for s in w.shown]
+    w.ledger(LAND, "Vineyard", "Buy this land"); assert "SKV_NoGoldMenu" in [s[0] for s in w.shown]
+    w.ledger(LAND, "Plains Farm", "Buy this land", "Develop", "Develop")
+    assert w.player.gold == 6900 - 3000 - 1500 and L["buildweeks"][0] == 1 and "SKV_BusyMenu" in [s[0] for s in w.shown]
+    w.wait(7.1); assert L["level"][0] == 1 and L["income"] == 0
+    L["troubleweeks"][0] = 0
+    w.wait(7); assert 102 <= L["income"] <= 138
+    g = w.player.gold; w.ledger(LAND, "Collect income")
+    assert w.player.gold - g in range(102, 139) and L["income"] < 1
+    # Two weeks for level 2, three for level 3, then no more
+    w.player.gold = 5250
+    for lvl, weeks in ((2, 2), (3, 3)):
+        L["troubleweeks"][0] = 0
+        w.ledger(LAND, "Plains Farm", "Develop")
+        for _ in range(weeks):
+            assert L["level"][0] == lvl - 1
+            L["troubleweeks"][0] = 0
+            w.wait(7)
+        assert L["level"][0] == lvl
+    assert w.player.gold == 0
+    L["troubleweeks"][0] = 0
+    w.ledger(LAND, "Plains Farm", "Develop", "Hire guards"); assert L["guarded"][0] and "SKV_FullMenu" in [s[0] for s in w.shown]
+    w.ledger(LAND, "Plains Farm"); assert w.shown[2][0] == "SKV_FarmGuarded" and w.shown[2][2][1] == 480 - 45
+    # Raid: no income, can be repaired, sale returns 75% of 9750
+    L["troubleweeks"][0] = 3; before = L["income"]
+    w.wait(7); assert L["income"] == before and L["troubleweeks"][0] == 2
+    w.player.gold = 300; w.ledger(LAND, "Plains Farm", "Pay to replant", "Dismiss guards")
+    assert w.player.gold == 0 and L["troubleweeks"][0] == 0 and not L["guarded"][0]
+    w.ledger(LAND, "Plains Farm", "Sell", "Keep it"); assert L["bought"][0]
+    w.ledger(LAND, "Plains Farm", "Sell", "Sell it")
+    assert w.player.gold == 7312 and not L["bought"][0] and L["level"][0] == 0
+
+
+def test_land_random():
+    rng = random.Random(9)
+    for seed in range(30):
+        w = World(gold=rng.randint(0, 150000), seed=seed); w.update(); L = w.land.v
+        for _ in range(40):
+            i = rng.randrange(5)
+            g0, v0 = w.player.gold, w.land.call("SaleValue", i) if L["bought"][i] else 0
+            w.clicks = []
+            fn = rng.choice(["BuyLand", "Develop", "Repair"]) if not L["bought"][i] or L["troubleweeks"][i] else "Develop"
+            if fn == "BuyLand" and not L["bought"][i] or fn != "BuyLand" and L["bought"][i]:
+                w.land.call(fn, i)
+            w.wait(rng.uniform(0, 15))
+            assert w.player.gold >= 0 and L["income"] >= 0
+            assert all(0 <= x <= 3 for x in L["level"]) and all(x >= 0 for x in L["buildweeks"] + L["troubleweeks"])
+            assert L["nextweek"] > w.day - .01
+
+
+def test_land_long_absence():
+    w = World(gold=99999); w.update(); w.land.call("BuyLand", 0); w.land.call("Develop", 0)
+    w.day += 7000; w.land.call("ProcessWeeks")
+    assert w.land.v["nextweek"] > w.day
+
+
+ROUTES = (("Across Skyrim", 7, 2, 3), ("To Cyrodiil", 14, 3, 5), ("To Elsweyr", 28, 5, 10))
+
+
+def test_caravan():
+    van = "Khajiit caravan"
+    w = World(gold=1200); w.update(); V = w.van.v
+    w.ledger(van, "How caravans work", "Collect winnings", "Across Skyrim", "2,500")
+    assert w.player.gold == 1200 and V["route"] == 0 and w.shown[-2][0] == "SKV_CaravanMenu"
+    w.ledger(van, "Across Skyrim", "1,000")
+    assert w.player.gold == 200 and V["route"] == 1 and "SKV_CaravanRoad" in [x[0] for x in w.shown]
+    w.wait(6.9); w.ledger(van); assert V["route"] == 1, "still travelling"
+    reasons = set()
+    for name, days, low, high in ROUTES:
+        results = set()
+        for seed in range(120):
+            w = World(gold=500, seed=seed); w.update(); V = w.van.v
+            w.ledger(van, name, "500"); assert w.player.gold == 0
+            w.wait(days - .1); assert V["route"]
+            w.wait(.2)
+            x = V["winnings"] / 500
+            assert V["route"] == 0 and V["stake"] == 0 and w.ct is None
+            assert x == 0 or low - .01 <= x <= high
+            results.add(x > 0)
+            if x:
+                won = V["winnings"]
+                w.ledger(van, "Collect winnings"); assert w.player.gold == won and V["winnings"] == 0
+            else:
+                reasons |= {n for n in w.notes if "stake is lost" in n}
+        assert results == {True, False}
+    assert len(reasons) == 5
+    # Overdue return is picked up when the menu opens, once only
+    w = World(gold=500); w.update(); w.ledger(van, "To Elsweyr", "500")
+    w.day += 500; w.ct = None; w.ledger(van); assert w.van.v["route"] == 0
+    a = w.van.v["winnings"]; w.van.call("OnUpdateGameTime"); assert w.van.v["winnings"] == a
+
+
+def test_taxes():
+    w = World(gold=100000); w.update(); T = w.tax.v
+    w.ledger("Taxes", "How taxes work"); assert w.shown[1][0] == "SKV_TaxClear" and w.shown[1][2] == (28, 0, 100000)
+    w.wait(28.1); assert T["owed"] == [0] * 4, "nothing owned, nothing owed"
+    w.ledger(MARE, *["Buy up to 5"] * 4)
+    w.ledger(EEC, *["Buy up to 5"] * 4)
+    w.ledger(LAND, "Honey Orchard", "Buy this land")
+    w.ledger(LAND, "Stone Quarry", "Buy this land")
+    w.wait(27.8); assert T["owed"] == [0] * 4
+    w.wait(.2)
+    assert T["owed"][3] == 112 and T["owed"][1] == 150, "2.5% of the sale value"
+    assert T["owed"][0] == int(w.q.call("OwnedValue", 0) * .025) and T["owed"][2] == int(w.q.call("OwnedValue", 4) * .025) > 0
+    w.ledger("Taxes"); assert w.shown[1][0] == "SKV_TaxDue" and w.shown[1][2][4] == 14
+    g = w.player.gold; w.ledger("Taxes", "Pay the Rift", "Pay the Rift")
+    assert g - w.player.gold == 112 and "SKV_TaxNothingDue" in [x[0] for x in w.shown]
+    w.wait(13.8); assert not any(c.gold for c in w.crime.values()), "two weeks to pay"
+    w.wait(.3)
+    assert w.crime[HOLDS[1]].gold == 40 and w.crime[HOLDS[0]].gold >= 40 and w.crime[HOLDS[2]].gold >= 40 and w.crime[HOLDS[3]].gold == 0
+    w.ledger("Taxes"); assert w.shown[1][0] == "SKV_TaxOverdue"
+    w.wait(7); assert w.crime[HOLDS[1]].gold == 80
+    w.player.gold = 5; w.ledger("Taxes", "Pay everything"); assert "SKV_NoGoldMenu" in [x[0] for x in w.shown]
+    w.player.gold = 50000; owed = sum(T["owed"])
+    w.ledger("Taxes", "Pay everything")
+    assert w.player.gold == 50000 - owed and T["owed"] == [0] * 4
+    before = [c.gold for c in w.crime.values()]
+    w.wait(6); assert before == [c.gold for c in w.crime.values()], "paying stops the bounty growing"
+    # Never paying: the bounty levels off
+    w.wait(7 * 150); assert all(c.gold < 2500 for c in w.crime.values()) and max(c.gold for c in w.crime.values()) >= 2000
+
+
+def caravan_returns(runs=20000):
+    print("\nKhajiit caravan, per trip")
+    w = World()
+    for kind, (name, *_) in enumerate(ROUTES, 1):
+        x = [w.van.call("RollReturn", kind) for _ in range(runs)]
+        # Chance of being behind after ten trips with the same stake
+        behind = sum(sum(x[i:i + 10]) < 10 for i in range(0, runs, 10)) / (runs / 10)
+        print(f"  {name:14} lost {sum(v == 0 for v in x) / runs:.0%}  average return {statistics.mean(x):.2f}x  behind after 10 trips: {behind:.0%}")
+
+
+def land_returns(runs=50, weeks=52):
+    print(f"\nLand over {weeks} weeks, developed as fast as possible: weekly income and weeks to earn back what was spent")
+    for guards in (False, True):
+        for k in range(5):
+            weekly, back = [], []
+            for s in range(runs):
+                w = World(gold=100000, seed=s); w.update(); L = w.land.v
+                w.land.call("BuyLand", k); L["guarded"][k] = guards
+                paid = 0
+                for wk in range(weeks):
+                    if L["level"][k] < 3 and not L["buildweeks"][k]:
+                        w.land.call("Develop", k)
+                    if wk == 12:
+                        paid = L["income"]
+                    w.lt = None; w.day = L["nextweek"] + .01; w.land.call("ProcessWeeks")
+                weekly.append((L["income"] - paid) / (weeks - 12))
+            spent = 100000 - w.player.gold
+            m = statistics.mean(weekly)
+            print(f"  {w.land.call('PlotName', k):14}{'guards   ' if guards else 'no guards'} spent {spent:6}  {m:5.0f} gold/week  about {spent / m:.0f} weeks")
+
+
 def borrowed_investing(runs=100):
     """Is borrowing 10,000 to buy shares free money?"""
     print("\nBorrow 10,000, invest for 4 weeks, sell and repay")
@@ -377,10 +567,17 @@ def economy(runs=60, weeks=26):
     print(f"  Owning everything: {statistics.mean(hold):.0f} gold/week   buying dips and selling peaks: {statistics.mean(trade):.0f} gold/week")
 
 
-for n, f in list(globals().items()):
-    if n.startswith("test_"):
-        f()
-        print("ok  ", n)
-economy(weeks=8)
-economy(weeks=26)
-borrowed_investing()
+if PART == "checks":
+    for n, f in list(globals().items()):
+        if n.startswith("test_"):
+            f()
+            print("ok  ", n)
+elif PART == "shares":
+    economy(weeks=8)
+    economy(weeks=26)
+elif PART == "loans":
+    borrowed_investing()
+elif PART == "caravan":
+    caravan_returns()
+elif PART == "land":
+    land_returns()

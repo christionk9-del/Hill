@@ -298,6 +298,13 @@ int Function SellPrice(int i)
 	return Math.Floor(Price[i] * SellRate())
 EndFunction
 
+float Function OwnedValue(int i)
+	if !Ready
+		return 0.0
+	endif
+	return Owned[i] * SellPrice(i)
+EndFunction
+
 float Function PortfolioValue()
 	float total = 0.0
 	int i = 0
@@ -323,18 +330,20 @@ Function OpenLedger()
 	endif
 	MenuOpen = true
 	ProcessPaydays()
-	bool done = false
+	Message front = Game.GetFormFromFile(0x815, "SkyrimVentures.esp") as Message
+	bool done = front == None
 	while !done
-		float daysLeft = NextPayday - Utility.GetCurrentGameTime()
-		int choice = MainMenu.Show(Math.Floor(Dividends), PortfolioValue(), Math.Ceiling(daysLeft), PlayerRef.GetItemCount(Gold001))
-		if choice >= 0 && choice < BusinessCount()
-			OpenBusiness(choice)
-		elseif choice == 5
-			CollectDividends()
-		elseif choice == 6
-			HelpMenu.Show()
-		elseif choice == 7
+		int choice = front.Show(Math.Floor(Dividends), PortfolioValue(), PlayerRef.GetItemCount(Gold001))
+		if choice == 0
+			OpenShares()
+		elseif choice == 1
+			OpenCaravan()
+		elseif choice == 2
+			OpenEstate()
+		elseif choice == 3
 			OpenBank()
+		elseif choice == 4
+			OpenTaxes()
 		else
 			done = true
 		endif
@@ -342,12 +351,50 @@ Function OpenLedger()
 	MenuOpen = false
 EndFunction
 
-; Looked up by ID instead of a property, because a property added in an update
-; may stay empty on saves where this quest is already running.
+Function OpenShares()
+	bool done = false
+	while !done
+		float daysLeft = NextPayday - Utility.GetCurrentGameTime()
+		int choice = MainMenu.Show(Math.Floor(Dividends), PortfolioValue(), Math.Ceiling(daysLeft - 0.01), PlayerRef.GetItemCount(Gold001))
+		if choice >= 0 && choice < BusinessCount()
+			OpenBusiness(choice)
+		elseif choice == 5
+			CollectDividends()
+		elseif choice == 6
+			HelpMenu.Show()
+		else
+			done = true
+		endif
+	endwhile
+EndFunction
+
+; These, and the front page, are looked up by ID instead of being properties,
+; because a property added in an update may stay empty on saves where this quest is already running.
 Function OpenBank()
 	SKV_BankQuest bank = Game.GetFormFromFile(0x803, "SkyrimVentures.esp") as SKV_BankQuest
 	if bank
 		bank.OpenBank()
+	endif
+EndFunction
+
+Function OpenTaxes()
+	SKV_TaxQuest taxes = Game.GetFormFromFile(0x806, "SkyrimVentures.esp") as SKV_TaxQuest
+	if taxes
+		taxes.OpenTaxes()
+	endif
+EndFunction
+
+Function OpenCaravan()
+	SKV_CaravanQuest caravan = Game.GetFormFromFile(0x805, "SkyrimVentures.esp") as SKV_CaravanQuest
+	if caravan
+		caravan.OpenCaravan()
+	endif
+EndFunction
+
+Function OpenEstate()
+	SKV_EstateQuest estate = Game.GetFormFromFile(0x804, "SkyrimVentures.esp") as SKV_EstateQuest
+	if estate
+		estate.OpenEstate()
 	endif
 EndFunction
 

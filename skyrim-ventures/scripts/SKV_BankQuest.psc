@@ -186,7 +186,7 @@ Function OpenBank()
 		if Debt <= 0.0
 			choice = BankMenu.Show(Math.Floor(Savings), gold)
 		elseif daysLeft > 0.0
-			choice = LoanMenu.Show(Math.Floor(Savings), DebtOwed(), Math.Ceiling(daysLeft), gold)
+			choice = LoanMenu.Show(Math.Floor(Savings), DebtOwed(), Math.Ceiling(daysLeft - 0.01), gold)
 		else
 			choice = OverdueMenu.Show(Math.Floor(Savings), DebtOwed(), gold)
 		endif

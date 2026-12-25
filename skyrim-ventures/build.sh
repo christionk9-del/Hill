@@ -9,7 +9,14 @@ rm -rf out && mkdir -p out/Scripts out/Source/Scripts dist
 "$CAPRICA" -g skyrim -q -i build/stubs -i scripts -f build/stubs/flags.flg -o out/Scripts scripts
 dotnet run --project build/plugin -- "$PWD/out/SkyrimVentures.esp"
 cp scripts/*.psc out/Source/Scripts/
-python3 -B tests/test_mod.py out/SkyrimVentures.esp out/Scripts
+python3 -B tests/test_mod.py out/SkyrimVentures.esp out/Scripts checks
+# Balance reports, run side by side
+pids=()
+for part in shares loans land caravan; do
+  python3 -B tests/test_mod.py out/SkyrimVentures.esp out/Scripts "$part" > "out/$part.txt" & pids+=($!)
+done
+for pid in "${pids[@]}"; do wait "$pid"; done
+cat out/shares.txt out/loans.txt out/land.txt out/caravan.txt
 rm -f dist/SkyrimVentures.zip
 (cd out && zip -qr ../dist/SkyrimVentures.zip SkyrimVentures.esp Scripts Source)
 unzip -l dist/SkyrimVentures.zip

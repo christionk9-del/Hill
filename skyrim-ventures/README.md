@@ -1,8 +1,8 @@
 # Skyrim Ventures
 
-An investing mod for Skyrim Special Edition and Anniversary Edition on PC. Buy shares in five businesses, collect weekly dividends, save or borrow at the bank, and deal with debt collectors if you don't pay. It needs no other mods and no SKSE.
+An investing mod for Skyrim Special Edition and Anniversary Edition on PC. Buy shares in five businesses, collect weekly dividends, back Khajiit caravans, buy and develop land, pay taxes to the jarls, save or borrow at the bank, and deal with debt collectors if you don't pay. It needs no other mods and no SKSE.
 
-**Status:** version 2. The compiled scripts pass automated tests outside the game, but it has not been run in Skyrim yet. Test it on a copy of your save.
+**Status:** version 3. The ledger power has been confirmed to appear in-game. The rest passes automated tests outside the game, but has not been confirmed in Skyrim. Test it on a copy of your save.
 
 ## Install
 
@@ -28,6 +28,39 @@ By hand: extract the zip into Skyrim's `Data` folder and enable `SkyrimVentures.
 - Selling costs a 10 percent fee.
 - A boom doubles dividends. Trouble stops them and cuts the share price. Wait two to four weeks, or pay to fix it.
 
+## Khajiit caravans
+
+Back one caravan at a time with 500 to 5,000 gold. If it is lost, you lose the whole stake to bandits, corrupt guards, a crooked partner, a dragon or a blizzard.
+
+| Route | Time | Payout, stake included | Chance of loss |
+|---|---|---|---|
+| Across Skyrim | 7 days | 2 to 3 times | 55 percent |
+| To Cyrodiil | 14 days | 3 to 5 times | 70 percent |
+| To Elsweyr | 28 days | 5 to 10 times | 84 percent |
+
+## Land and farms
+
+| Land | Price | Full development | Weekly income at levels 1, 2, 3 |
+|---|---|---|---|
+| Plains Farm | 3,000 | 6,750 | 120, 270, 480 |
+| Timber Lot | 4,000 | 9,000 | 160, 360, 640 |
+| Honey Orchard | 6,000 | 13,500 | 240, 540, 960 |
+| Stone Quarry | 8,000 | 18,000 | 320, 720, 1,280 |
+| Vineyard | 12,000 | 27,000 | 480, 1,080, 1,920 |
+
+- Building takes one week for level 1, two for level 2 and three for level 3.
+- Raids stop income and building for two to four weeks unless you pay to fix the damage. Guards cut the weekly chance from 8 percent to 2 percent.
+- Selling returns three quarters of what you spent.
+- Land exists only in the ledger. No buildings or fields appear in the world.
+
+## Taxes
+
+- Every four weeks, jarls bill you 2.5 percent of what your shares and land in their hold would sell for. You have two weeks to pay.
+- After that, the jarl adds a quarter of the unpaid tax to your bounty in that hold every week, from 40 to 500 gold at a time, until you pay or the bounty reaches 2,000.
+- These are real bounties, so guards will act on them. Paying the tax does not clear a bounty you already have.
+- Whiterun taxes The Bannered Mare, Riverwood Trader, Warmaiden's, Plains Farm and Timber Lot. The Reach taxes Left Hand Mine and Stone Quarry. Haafingar taxes the East Empire Company and Vineyard. The Rift taxes Honey Orchard.
+- Savings and caravans are not taxed.
+
 ## The bank
 
 - Savings earn 1 percent a week, up to 200 gold a week.
@@ -37,9 +70,9 @@ By hand: extract the zip into Skyrim's `Data` folder and enable `SkyrimVentures.
 - You can pay in full, pay half, hand over shares, or fight. Two attack the first time, then three, then four. Killing them does not clear the debt.
 - The collectors are the game's own levelled bandits, so they are named "Bandit".
 
-## Updating from version 1
+## Updating from version 1 or 2
 
-Save, exit the game, replace the old mod with the new zip, and load your save. Your shares and dividends carry over.
+Save, exit the game, replace the old mod with the new zip, and load your save. Your shares, dividends, savings and loan carry over.
 
 ## Quick test
 
@@ -55,4 +88,4 @@ Scripted mods leave data in saves. Go back to a save from before you installed i
 
 ## Changing it
 
-The tuning numbers are at the top of `scripts/SKV_LedgerQuest.psc` and `scripts/SKV_BankQuest.psc`. Changes to them apply to existing saves. `build.sh` compiles the scripts, generates the plugin, runs the tests and makes the zip. `build/stubs` holds only the function declarations the compiler needs, not Bethesda's sources.
+The tuning numbers are at the top of each quest script in `scripts`. Changes to them apply to existing saves. `build.sh` compiles the scripts, generates the plugin, runs the tests and makes the zip. `build/stubs` holds only the function declarations the compiler needs, not Bethesda's sources.

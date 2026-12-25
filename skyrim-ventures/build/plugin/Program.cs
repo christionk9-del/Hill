@@ -16,6 +16,8 @@ var gold = Vanilla(0x00000F);
 var player = Vanilla(0x000014);
 // LvlBanditMelee1H, a levelled NPC that scales with the player
 var bandit = Vanilla(0x03DECB);
+// CrimeFactionWhiterun, CrimeFactionReach, CrimeFactionHaafingar, CrimeFactionRift
+var crimeFactions = new[] { Vanilla(0x0267EA), Vanilla(0x02816C), Vanilla(0x029DB0), Vanilla(0x02816B) };
 var voiceSlot = Vanilla(0x025BEE);
 
 // FormIDs are pinned so that later versions keep working with existing saves.
@@ -35,10 +37,14 @@ Message Menu(uint id, string editorId, string title, string text, params string[
     return m;
 }
 
-var main = Menu(0x810, "SKV_MainMenu", "Business Ledger",
+var main = Menu(0x810, "SKV_MainMenu", "Business shares",
     "Dividends to collect: %.0f gold\nShares would sell for: %.0f gold\nDays until next payday: %.0f\nYour gold: %.0f",
     "The Bannered Mare", "Riverwood Trader", "Warmaiden's", "Left Hand Mine", "East Empire Company",
-    "Collect dividends", "How this works", "Bank", "Close");
+    "Collect dividends", "How this works", "Back");
+// SKV_LedgerQuest looks this menu up by ID 0x815.
+Menu(0x815, "SKV_FrontMenu", "Business Ledger",
+    "Dividends to collect: %.0f gold\nShares would sell for: %.0f gold\nYour gold: %.0f",
+    "Business shares", "Khajiit caravan", "Land and farms", "Bank", "Taxes", "Close");
 var help = Menu(0x811, "SKV_HelpMenu", "How this works",
     "Buy shares in a business and it pays you a dividend every seven days. Collect dividends here.\n\n" +
     "Share prices move every week. Selling costs a one-tenth broker's fee.\n\n" +
@@ -114,19 +120,119 @@ for (uint i = 0; i < businesses.Length; i++)
         b.Fix, "Sell 1", "Sell all", "Back"));
 }
 
+(string Id, string Name, string About, string Stages, string Raid, string Fix)[] plots =
+{
+    ("Farm", "Plains Farm", "Open farmland outside Whiterun.",
+        "Level 1: wheat fields. Level 2: a barn and livestock. Level 3: a mill.",
+        "Bandits have burned the fields.", "Pay to replant"),
+    ("Timber", "Timber Lot", "Pine forest above Riverwood.",
+        "Level 1: a logging camp. Level 2: a sawmill. Level 3: a carpenter's yard.",
+        "Wolves and bandits have driven the loggers off.", "Pay to clear the woods"),
+    ("Orchard", "Honey Orchard", "Birch woods and meadows near Riften.",
+        "Level 1: apple trees. Level 2: beehives. Level 3: a meadery.",
+        "Thieves have wrecked the hives and stripped the trees.", "Pay to replace them"),
+    ("Quarry", "Stone Quarry", "Bare rock in the hills near Markarth.",
+        "Level 1: a stone pit. Level 2: a crane and masons. Level 3: a silver seam.",
+        "The Forsworn have taken the quarry.", "Pay for mercenaries"),
+    ("Vineyard", "Vineyard", "Sheltered slopes outside Solitude.",
+        "Level 1: young vines. Level 2: a winery. Level 3: a cellar that supplies the Blue Palace.",
+        "Raiders have smashed the casks and cut the vines.", "Pay to rebuild"),
+};
+var forSale = new List<Message>();
+var owned = new List<Message>();
+var guarded = new List<Message>();
+var raided = new List<Message>();
+for (uint i = 0; i < plots.Length; i++)
+{
+    var p = plots[i];
+    const string figures =
+        "Level: %.0f of 3\nWeekly income: about %.0f gold\nBuilding weeks left: %.0f\n" +
+        "Next level costs: %.0f gold\nNext level earns: about %.0f gold a week\n";
+    const string tail = "\nSells for: %.0f gold\nYour gold: %.0f";
+    forSale.Add(Menu(0x870 + i, $"SKV_{p.Id}ForSale", p.Name,
+        $"{p.About}\n{p.Stages}\n\nPrice: %.0f gold\nLevel 1 costs: %.0f gold\n" +
+        "Level 1 earns: about %.0f gold a week\nLevel 3 earns: about %.0f gold a week\nYour gold: %.0f",
+        "Buy this land", "Back"));
+    owned.Add(Menu(0x880 + i, $"SKV_{p.Id}Owned", p.Name,
+        $"{p.Stages}\n\n{figures}Guards would cost: %.0f gold a week{tail}", "Develop", "Hire guards", "Sell", "Back"));
+    guarded.Add(Menu(0x890 + i, $"SKV_{p.Id}Guarded", p.Name,
+        $"{p.Stages}\n\n{figures}Guards cost: %.0f gold a week{tail}", "Develop", "Dismiss guards", "Sell", "Back"));
+    raided.Add(Menu(0x8A0 + i, $"SKV_{p.Id}Raided", p.Name,
+        $"{p.Raid} The land earns nothing for now.\n\nLevel: %.0f of 3\nWeeks until it recovers: %.0f\n" +
+        $"Cost to fix it now: %.0f gold{tail}", p.Fix, "Sell", "Back"));
+}
+var landMenus = new (string Property, Message Menu)[]
+{
+    ("LandMenu", Menu(0x860, "SKV_LandMenu", "Land and farms",
+        "Income to collect: %.0f gold\nExpected each week: about %.0f gold\nYour gold: %.0f",
+        plots.Select(p => p.Name).Concat(new[] { "Collect income", "How land works", "Back" }).ToArray())),
+    ("HelpMenu", Menu(0x861, "SKV_LandHelpMenu", "How land works",
+        "Bare land earns nothing. Develop it to level 1 and it pays you every seven days. Levels 2 and 3 pay much more. Building takes one week, then two, then three.\n\n" +
+        "Raiders can stop work for two to four weeks. You can pay to fix the damage at once. Guards make raids much rarer, and their wages come out of the income.\n\n" +
+        "Selling returns three quarters of what you spent.", "Back")),
+    ("NoGoldMenu", noGold),
+    ("NoIncomeMenu", Menu(0x862, "SKV_NoIncomeMenu", "Land and farms", "There is no income to collect yet.", "Back")),
+    ("BusyMenu", Menu(0x863, "SKV_BusyMenu", "Land and farms", "The builders are still working on the last job.", "Back")),
+    ("FullMenu", Menu(0x864, "SKV_FullMenu", "Land and farms", "This land is fully developed.", "Back")),
+    ("ConfirmSellMenu", Menu(0x865, "SKV_ConfirmSellMenu", "Land and farms",
+        "Sell this land and everything on it for %.0f gold?", "Sell it", "Keep it")),
+};
+
+const string trip = "Your stake: %.0f gold\nDays until it returns: %.0f\nWinnings to collect: %.0f gold\nYour gold: %.0f";
+var caravanMenus = new (string Property, Message Menu)[]
+{
+    ("IdleMenu", Menu(0x8B0, "SKV_CaravanMenu", "Khajiit caravan",
+        "\"This one knows roads that others fear. Will you share the risk, and the gold?\"\n\n" +
+        "Across Skyrim: 7 days, pays 2 to 3 times your stake. More than half are lost.\n" +
+        "To Cyrodiil: 14 days, pays 3 to 5 times. About 7 in 10 are lost.\n" +
+        "To Elsweyr: 28 days, pays 5 to 10 times. About 5 in 6 are lost.\n\n" +
+        "Winnings to collect: %.0f gold\nYour gold: %.0f",
+        "Across Skyrim", "To Cyrodiil", "To Elsweyr", "Collect winnings", "How caravans work", "Back")),
+    ("RoadMenu", Menu(0x8B1, "SKV_CaravanRoad", "Khajiit caravan",
+        "Your caravan is on the road.\n\n" + trip, "Collect winnings", "How caravans work", "Back")),
+    ("StakeMenu", Menu(0x8B3, "SKV_CaravanStake", "Khajiit caravan",
+        "How much will you stake? The caravan will be gone for %.0f days, and you can't get your gold back once it leaves.\n\nYour gold: %.0f",
+        "500", "1,000", "2,500", "5,000", "Back")),
+    ("HelpMenu", Menu(0x8B4, "SKV_CaravanHelp", "How caravans work",
+        "You can back one caravan at a time, and you can't call it back once it leaves. The longer the trip, the bigger the payout and the bigger the risk.\n\n" +
+        "If it returns, your winnings wait here, stake included.\n\n" +
+        "If it's lost, you lose your whole stake. Bandits, corrupt guards, crooked partners, dragons and blizzards all take their share.", "Back")),
+    ("NoGoldMenu", noGold),
+    ("NothingMenu", Menu(0x8B5, "SKV_CaravanNothing", "Khajiit caravan", "There are no winnings to collect.", "Back")),
+};
+
+const string bills = "Whiterun: %.0f gold\nThe Reach: %.0f gold\nHaafingar: %.0f gold\nThe Rift: %.0f gold\n\n";
+string[] taxButtons = { "Pay everything", "Pay Whiterun", "Pay the Reach", "Pay Haafingar", "Pay the Rift", "How taxes work", "Back" };
+var taxMenus = new (string Property, Message Menu)[]
+{
+    ("ClearMenu", Menu(0x8C0, "SKV_TaxClear", "Taxes",
+        "You don't owe any taxes.\n\nDays until the next bill: %.0f\nIt would be about: %.0f gold\nYour gold: %.0f", "How taxes work", "Back")),
+    ("DueMenu", Menu(0x8C1, "SKV_TaxDue", "Taxes",
+        "You owe:\n" + bills + "Days left to pay: %.0f\nYour gold: %.0f", taxButtons)),
+    ("OverdueMenu", Menu(0x8C2, "SKV_TaxOverdue", "Taxes",
+        "Your taxes are overdue, and your bounty is growing.\n\nYou owe:\n" + bills + "Your gold: %.0f", taxButtons)),
+    ("HelpMenu", Menu(0x8C3, "SKV_TaxHelp", "How taxes work",
+        "Every four weeks, jarls tax the shares and land you own in their hold at 1 gold for every 40 they're worth. You have two weeks to pay.\n\n" +
+        "If you don't, the jarl adds to your bounty in that hold every week until you do. Paying the tax stops the bounty growing, but you still have to settle the bounty itself with a guard.\n\n" +
+        "Savings and caravans aren't taxed.", "Back")),
+    ("NoGoldMenu", noGold),
+    ("NothingDueMenu", Menu(0x8C4, "SKV_TaxNothingDue", "Taxes", "You don't owe that hold anything.", "Back")),
+};
+
 var questKey = Own(0x800);
 var effectKey = Own(0x801);
 var spellKey = Own(0x802);
 
 ScriptObjectProperty Obj(string name, FormKey key) =>
     new() { Name = name, Flags = ScriptProperty.Flag.Edited, Object = key.ToLink<ISkyrimMajorRecordGetter>(), Alias = -1 };
-ScriptObjectListProperty ObjList(string name, IEnumerable<Message> messages)
+ScriptObjectListProperty KeyList(string name, IEnumerable<FormKey> keys)
 {
     var list = new ScriptObjectListProperty { Name = name, Flags = ScriptProperty.Flag.Edited };
-    foreach (var m in messages)
-        list.Objects.Add(new ScriptObjectProperty { Object = m.FormKey.ToLink<ISkyrimMajorRecordGetter>(), Alias = -1 });
+    foreach (var key in keys)
+        list.Objects.Add(new ScriptObjectProperty { Object = key.ToLink<ISkyrimMajorRecordGetter>(), Alias = -1 });
     return list;
 }
+ScriptObjectListProperty ObjList(string name, IEnumerable<Message> messages) => KeyList(name, messages.Select(m => m.FormKey));
 
 var questScript = new ScriptEntry { Name = "SKV_LedgerQuest" };
 questScript.Properties.AddRange(new ScriptProperty[]
@@ -164,6 +270,60 @@ var bank = new Quest(Own(0x803), SkyrimRelease.SkyrimSE)
 };
 bank.VirtualMachineAdapter.Scripts.Add(bankScript);
 mod.Quests.Add(bank);
+
+var estateScript = new ScriptEntry { Name = "SKV_EstateQuest" };
+estateScript.Properties.AddRange(new ScriptProperty[]
+{
+    Obj("PlayerRef", player), Obj("Gold001", gold),
+    ObjList("ForSaleMenus", forSale), ObjList("OwnedMenus", owned),
+    ObjList("GuardedMenus", guarded), ObjList("TroubleMenus", raided),
+});
+foreach (var (property, menu) in landMenus) estateScript.Properties.Add(Obj(property, menu.FormKey));
+// SKV_LedgerQuest looks this quest up by ID 0x804.
+var estate = new Quest(Own(0x804), SkyrimRelease.SkyrimSE)
+{
+    EditorID = "SKV_EstateQuest",
+    Name = "Skyrim Ventures Estate",
+    Flags = Quest.Flag.StartGameEnabled | Quest.Flag.RunOnce,
+    NextAliasID = 0,
+    VirtualMachineAdapter = new QuestAdapter(),
+};
+estate.VirtualMachineAdapter.Scripts.Add(estateScript);
+mod.Quests.Add(estate);
+
+var caravanScript = new ScriptEntry { Name = "SKV_CaravanQuest" };
+caravanScript.Properties.AddRange(new ScriptProperty[] { Obj("PlayerRef", player), Obj("Gold001", gold) });
+foreach (var (property, menu) in caravanMenus) caravanScript.Properties.Add(Obj(property, menu.FormKey));
+// SKV_LedgerQuest looks this quest up by ID 0x805.
+var caravan = new Quest(Own(0x805), SkyrimRelease.SkyrimSE)
+{
+    EditorID = "SKV_CaravanQuest",
+    Name = "Skyrim Ventures Caravan",
+    Flags = Quest.Flag.StartGameEnabled | Quest.Flag.RunOnce,
+    NextAliasID = 0,
+    VirtualMachineAdapter = new QuestAdapter(),
+};
+caravan.VirtualMachineAdapter.Scripts.Add(caravanScript);
+mod.Quests.Add(caravan);
+
+var taxScript = new ScriptEntry { Name = "SKV_TaxQuest" };
+taxScript.Properties.AddRange(new ScriptProperty[]
+{
+    Obj("PlayerRef", player), Obj("Gold001", gold), Obj("LedgerQuest", questKey), Obj("EstateQuest", estate.FormKey),
+    KeyList("CrimeFactions", crimeFactions),
+});
+foreach (var (property, menu) in taxMenus) taxScript.Properties.Add(Obj(property, menu.FormKey));
+// SKV_LedgerQuest looks this quest up by ID 0x806.
+var taxes = new Quest(Own(0x806), SkyrimRelease.SkyrimSE)
+{
+    EditorID = "SKV_TaxQuest",
+    Name = "Skyrim Ventures Taxes",
+    Flags = Quest.Flag.StartGameEnabled | Quest.Flag.RunOnce,
+    NextAliasID = 0,
+    VirtualMachineAdapter = new QuestAdapter(),
+};
+taxes.VirtualMachineAdapter.Scripts.Add(taxScript);
+mod.Quests.Add(taxes);
 
 var effectScript = new ScriptEntry { Name = "SKV_LedgerEffect" };
 effectScript.Properties.Add(Obj("LedgerQuest", questKey));
