@@ -1,4 +1,6 @@
-# Outside View
+# AQS Cyber: hosted scanner
+
+The project now lives in [aiquantsecurity](https://github.com/christionk9-del/aiquantsecurity). Its `AGENTS.md` has the rules and its `docs/CHANGELOG.md` has the change record. This is a separate Node version of the scan with a web server, kept as an option for hosting the full scan. Its scoring differs from `passive_scorecard.py`, so do not send a company results from both.
 
 A free scan that shows a company how exposed its public email, website and AI footprint look to an AI-assisted attacker. Node 22 or later, no dependencies.
 
@@ -18,7 +20,7 @@ The website shows the grade and findings, then asks for an email before showing 
 | `CONTACT_EMAIL` | Opt-outs, privacy requests and enquiries. Set before going live. |
 | `POSTAL_ADDRESS` | Shown on the scanner page. |
 | `BOOKING_URL` | "Book a call" link (https only). |
-| `BRAND_NAME` | Replaces "Outside View" on pages. |
+| `BRAND_NAME` | Replaces "AQS Cyber" on pages. |
 | `TRUST_PROXY=1` | Set only behind exactly one reverse proxy, so rate limits use the visitor's address. |
 | `PORT`, `DATA_DIR` | Default to 3000 and `./data`. Use persistent storage for `DATA_DIR`. |
 
