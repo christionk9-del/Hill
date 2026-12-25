@@ -1,0 +1,1 @@
+# One domain per line. These domains and their subdomains are never scanned.

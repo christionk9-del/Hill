@@ -1,0 +1,13 @@
+{
+  "name": "outside-view",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Passive, outside-only scan of a company's exposure to AI-assisted attacks",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.js",
+    "report": "node cli.js",
+    "test": "node --test"
+  }
+}
