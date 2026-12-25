@@ -20,6 +20,7 @@ A 3D street racer that runs in the browser. Open `index.html`; there is nothing 
 | `car.js` | Car models, generated in code |
 | `world.js` | Road, terrain, city, trees and sky, generated in code |
 | `music.js` | The beats: edit `SONGS` for patterns, chords and tempo |
+| `sound.js` | Engines, gear shifts, tyres and street traffic, synthesised. `ENGINES` sets each car's cylinders and tone |
 | `game.js` | Rendering, effects, sound, dials and controls |
 | `test/race.test.js` | Drives every track in every car: `node test/race.test.js` |
 | `classic/` | The first version: the one-touch ramp jumping game |
