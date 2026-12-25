@@ -54,6 +54,8 @@ const SHAPES = {
 };
 const cache = {}, shared = {};
 const basic = (c, k = 1) => { const m = new THREE.MeshBasicMaterial({ color: lin(c).multiplyScalar(k) }); return m; };
+// Soft-edged rectangle, worked out per pixel because some phones lack canvas blur
+const soft = (hw, hh, edge, dark) => { const n = 64, d = new Uint8Array(n * n * 4), f = (v, h) => { const t = Math.max(0, Math.min(1, (h + edge / 2 - Math.abs(v)) / edge)); return t * t * (3 - 2 * t); }; for (let i = 0; i < n * n; i++) { const a = f((i % n + .5) / n - .5, hw) * f((Math.floor(i / n) + .5) / n - .5, hh) * 255; d.set(dark ? [0, 0, 0, a] : [a, a, a, 255], i * 4); } const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
 function mats() {
   if (shared.glass) return shared;
   Object.assign(shared, {
@@ -66,15 +68,15 @@ function mats() {
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; shared.plate = new THREE.MeshStandardMaterial({ map: t, roughness: .5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .22 });
   return shared;
 }
-function shell(id) {
-  if (cache[id]) return cache[id];
-  const S = SHAPES[id], q = S.low ? .45 : 1, R = S.wr + .055;
+function shell(id, lo) {
+  const key = id + (lo ? '-' : ''); if (cache[key]) return cache[key];
+  const S = SHAPES[id], q = lo ? .36 : S.low ? .45 : 1, R = S.wr + .055;
   const body = loft(S.body, ([z, w, b, s, d]) => [[0, b], [w * .55, b], [w * .9, b + .01], [w * .985, lerp(b, s, .22)], [w * .955, lerp(b, s, .5)], [w, lerp(b, s, .82)], [w * .95, lerp(s, d, .35) + .015], [w * .72, d], [w * .36, d + .012], [0, d + .02]],
     Math.round(112 * q), Math.round(24 * q), t => t < .24 ? 1 : 0, (v, t) => { // lift the sill over each wheel to cut the arch
       for (const wz of S.wz) { const dz = v[2] - wz; if (Math.abs(dz) < R && t < .75) { const y = S.wr + Math.sqrt(R * R - dz * dz); if (v[1] < y) { v[1] = y; if (t > .3) v[0] = Math.sign(v[0]) * Math.max(Math.abs(v[0]), .93); } } } });
   const G = S.glass, top = loft(S.top, ([z, bw, by, ty, tw]) => [[bw + .03, by - .08], [lerp(bw, tw, .42), lerp(by, ty, .5)], [tw, ty - .045], [tw * .55, ty], [0, ty + .012]],
     Math.round(80 * q), Math.round(21 * q), (t, z) => t > .16 && t < .43 && z > G.side[0] && z < G.side[1] && !(z > -.3 && z < -.24) || t > .54 && (z > G.front[0] && z < G.front[1] || z > G.rear[0] && z < G.rear[1]) ? 1 : 0);
-  return cache[id] = { S, body, top };
+  return cache[key] = { S, body, top };
 }
 const add = (g, geo, m, x, y, z, sx = 1, sy = 1, sz = 1) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); g.add(o); return o; };
 const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 28), RING = new THREE.TorusGeometry(1, .2, 10, 32), DISC = new THREE.CircleGeometry(1, 28);
@@ -106,7 +108,7 @@ function join(group, key, skip = []) {
 }
 
 window.makeCar = function (id, color, opt = {}) {
-  const M = mats(), { S, body, top } = shell(id), g = new THREE.Group(), inner = new THREE.Group(); g.add(inner); g.inner = inner;
+  const M = mats(), { S, body, top } = shell(id, opt.lo), g = new THREE.Group(), inner = new THREE.Group(); g.add(inner); g.inner = inner;
   const paint = new THREE.MeshPhysicalMaterial({ color: lin(color), metalness: .62, roughness: .3, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1.5 }); g.paint = paint;
   for (const [geo, m] of [[body, [paint, M.carbon]], [top, [paint, M.glass]]]) { const o = new THREE.Mesh(geo, m); o.castShadow = true; inner.add(o); }
   const T = S.body[0], N = S.body[S.body.length - 1], z = T[0], w = T[1], b = T[2], s = T[3], d = T[4];
@@ -138,6 +140,9 @@ window.makeCar = function (id, color, opt = {}) {
     const px = S.tail === 'rings' ? [-.13, .13] : [-.6, -.44, .44, .6], py = S.tail === 'rings' ? mid - .02 : b + .06;
     px.forEach(x => { const p = add(inner, CYL, M.chrome, x, py, z - .06, .062, .14, .062), h = add(inner, CYL, M.black, x, py, z - .075, .048, .14, .048); p.rotation.x = h.rotation.x = Math.PI / 2; }); g.pipes = px.map(x => [x, py, z - .14]);
   }
+  if (S.tail !== 'plain') { // shut lines, bumper seam, reflectors and a high brake light
+    add(inner, BOX, M.black, 0, mid - .165, z - .036, w * 1.84, .011, .02); for (const k of [-1, 1]) { add(inner, BOX, M.black, k * w * .8, (mid + d) / 2 + .05, z - .034, .01, d - mid - .1, .02); lamp(BOX, k * w * .78, b + .13, .17, .028, .02); } lamp(BOX, 0, d - .035, .34, .018, .02);
+  }
   add(inner, BOX, M.plate, 0, S.tail === 'rings' ? b + .07 : mid - .02, z - .062, .34, .16, .02);
   if (S.wing) {
     const y = d + (S.tail === 'rings' ? .16 : .3) + (S.tall || 0), a = add(inner, BOX, M.carbon, 0, y, z + .16, S.wing * 1.9, .028, .34); a.rotation.x = .12; a.castShadow = true; add(inner, BOX, paint, 0, y + .035, z + .005, S.wing * 1.9, .02, .03);
@@ -158,16 +163,18 @@ window.makeCar = function (id, color, opt = {}) {
     for (const k of [-1, 1]) { const o = add(inner, new THREE.PlaneGeometry(1.5, .75), m, k * .985, .55, -.02); o.rotation.y = k * Math.PI / 2; for (const h of [.34, .5]) { const f = add(inner, BOX, M.carbon, k * 1.0, h, 1.98, .16, .02, .3); f.rotation.x = -.2; } }
   }
   g.wheels = [];
-  for (const [i, wz] of S.wz.entries()) for (const k of [-1, 1]) { const p = new THREE.Group(), q = wheel(S.wr, S.low); p.position.set(k * .84, S.wr, wz); join(q, 'wheel' + S.wr + !!S.low); p.add(q); g.add(p); p.spin = q; p.front = i === 0; g.wheels.push(p); }
-  const glowing = new THREE.Group(); g.lights.forEach(l => glowing.add(l)); g.lights = join(glowing, id + 'lights'); join(inner, id + (opt.stripes ? 's' : '') + (opt.police ? 'p' : '')); inner.add(...g.lights);
+  for (const [i, wz] of S.wz.entries()) for (const k of [-1, 1]) { const p = new THREE.Group(), q = wheel(S.wr, S.low || opt.lo); p.position.set(k * .84, S.wr, wz); join(q, 'wheel' + S.wr + !!(S.low || opt.lo)); p.add(q); g.add(p); p.spin = q; p.front = i === 0; g.wheels.push(p); }
+  const glowing = new THREE.Group(); g.lights.forEach(l => glowing.add(l)); g.lights = join(glowing, id + 'lights' + (opt.lo ? '-' : '')); join(inner, id + (opt.lo ? '-' : '') + (opt.stripes ? 's' : '') + (opt.police ? 'p' : '')); inner.add(...g.lights);
   if (opt.police) { shared.bar = shared.bar || { r: basic(0xff1020, 11), b: basic(0x1a50ff, 13), r0: basic(0x40060a), b0: basic(0x060c40) }; const l = add(inner, BOX, shared.bar.r, .3, 1.6, -.35, .5, .11, .24), q = add(inner, BOX, shared.bar.b, -.3, 1.6, -.35, .5, .11, .24); g.flash = on => { l.material = on ? shared.bar.r : shared.bar.r0; q.material = on ? shared.bar.b0 : shared.bar.b; }; }
   // Neon under the sills
-  if (S.glow) { if (!shared.halo) { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.filter = 'blur(13px)'; x.fillStyle = '#fff'; x.fillRect(30, 26, 68, 76); shared.halo = new THREE.CanvasTexture(c); }
+  if (S.glow) { if (!shared.halo) shared.halo = soft(.3, .34, .22);
     const c = lin(S.glow).multiplyScalar(.6); g.neon = add(g, new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shared.halo, color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 0, .045, 0, 4.4, 7, 1); g.neon.rotation.x = -Math.PI / 2; g.neon.renderOrder = 3; }
   // Soft contact shadow
-  if (!shared.blob) { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.filter = 'blur(9px)'; x.fillStyle = '#000'; x.fillRect(26, 18, 76, 92); shared.blob = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: .85, depthWrite: false }); }
+  if (!shared.blob) shared.blob = new THREE.MeshBasicMaterial({ map: soft(.3, .36, .13, true), transparent: true, opacity: .85, depthWrite: false });
   g.blob = add(g, new THREE.PlaneGeometry(1, 1), shared.blob, 0, .03, 0, 3.1, 6, 1); g.blob.rotation.x = -Math.PI / 2; g.blob.renderOrder = 2;
-  g.brake = on => { if (on !== g.hot) { g.hot = on; g.lights.forEach(l => l.material = on ? M.redHot : M.red); } };
+  // A light version of the car stands in when it is far away or only seen as a reflection
+  if (opt.lod) { const lo = makeCar(id, color, Object.assign({}, opt, { lod: 0, lo: 1 })); lo.blob.visible = false; if (lo.neon) lo.neon.visible = false; g.add(lo); g.lod = far => { if (g.isFar !== far) { g.isFar = far; inner.visible = !far; g.wheels.forEach(w => w.visible = !far); lo.visible = far; } }; g.lo = lo; g.lod(false); }
+  g.brake = on => { if (g.lo) g.lo.brake(on); if (on !== g.hot) { g.hot = on; g.lights.forEach(l => l.material = on ? M.redHot : M.red); } };
   return g;
 };
 })();

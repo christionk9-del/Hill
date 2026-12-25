@@ -63,3 +63,4 @@ h1{font-size:clamp(46px,12vw,84px);line-height:.84;max-width:3.4em;text-shadow:0
 #chain{position:absolute;left:0;right:0;top:max(50px,calc(23% - 44px));text-align:center;font-style:italic;font-weight:800;font-size:32px;color:#ffd34d;font-variant-numeric:tabular-nums}
 @media (pointer:coarse){#board{bottom:calc(114px + var(--b));width:138px;font-size:15px;padding:4px}#dial{--s:min(148px,calc(100vw - 206px));width:var(--s);height:var(--s);right:calc(50% - var(--s)/2);bottom:calc(8px + var(--b))}}
 @media (pointer:coarse) and (orientation:landscape){#dial{width:124px;height:124px;right:calc(158px + var(--r));bottom:calc(6px + var(--b))}#board{bottom:calc(112px + var(--b))}}
+@media (max-width:640px) and (pointer:fine){#map{bottom:calc(200px + var(--b))}}
