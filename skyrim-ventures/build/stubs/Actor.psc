@@ -3,3 +3,10 @@ bool Function AddSpell(Spell akSpell, bool abVerbose = true) native
 bool Function IsInCombat() native
 bool Function IsOnMount() native
 Function StartCombat(Actor akTarget) native
+bool Function IsDead() native
+bool Function IsHostileToActor(Actor akActor) native
+bool Function IsInFaction(Faction akFaction) native
+int Function GetRelationshipRank(Actor akOther) native
+Faction Function GetCrimeFaction() native
+Race Function GetRace() native
+ActorBase Function GetActorBase() native

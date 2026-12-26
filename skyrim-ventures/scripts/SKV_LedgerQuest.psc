@@ -330,25 +330,47 @@ Function OpenLedger()
 	endif
 	MenuOpen = true
 	ProcessPaydays()
-	Message front = Game.GetFormFromFile(0x815, "SkyrimVentures.esp") as Message
-	bool done = front == None
+	; Some deals have to be made in person, so see who is here first
+	SKV_PeopleQuest people = GetPeople()
+	if people
+		people.Look()
+	endif
+	bool khajiit = people && people.KhajiitNear()
+	Message front
+	if khajiit
+		front = Game.GetFormFromFile(0x815, "SkyrimVentures.esp") as Message
+	else
+		front = Game.GetFormFromFile(0x816, "SkyrimVentures.esp") as Message
+	endif
+	Message guide = Game.GetFormFromFile(0x817, "SkyrimVentures.esp") as Message
+	bool done = !front
 	while !done
 		int choice = front.Show(Math.Floor(Dividends), PortfolioValue(), PlayerRef.GetItemCount(Gold001))
-		if choice == 0
+		if khajiit
+			; This page has the caravan as its first button
+			choice -= 1
+		endif
+		if choice == -1 && khajiit
+			OpenCaravan()
+		elseif choice == 0
 			OpenShares()
 		elseif choice == 1
-			OpenCaravan()
-		elseif choice == 2
 			OpenEstate()
-		elseif choice == 3
+		elseif choice == 2
 			OpenBank()
-		elseif choice == 4
+		elseif choice == 3
 			OpenTaxes()
+		elseif choice == 4
+			guide.Show()
 		else
 			done = true
 		endif
 	endwhile
 	MenuOpen = false
+EndFunction
+
+SKV_PeopleQuest Function GetPeople()
+	return Game.GetFormFromFile(0x807, "SkyrimVentures.esp") as SKV_PeopleQuest
 EndFunction
 
 Function OpenShares()
@@ -371,9 +393,9 @@ EndFunction
 ; These, and the front page, are looked up by ID instead of being properties,
 ; because a property added in an update may stay empty on saves where this quest is already running.
 Function OpenBank()
-	SKV_BankQuest bank = Game.GetFormFromFile(0x803, "SkyrimVentures.esp") as SKV_BankQuest
-	if bank
-		bank.OpenBank()
+	SKV_CourtQuest court = Game.GetFormFromFile(0x808, "SkyrimVentures.esp") as SKV_CourtQuest
+	if court
+		court.OpenBanking()
 	endif
 EndFunction
 
@@ -428,6 +450,11 @@ Function CollectDividends()
 EndFunction
 
 Function OpenBusiness(int i)
+	; Without the owner here, the menus are ones with no Buy buttons
+	SKV_PeopleQuest people = GetPeople()
+	bool canBuy = people && people.OwnerNear(i)
+	Message awayNormal = Game.GetFormFromFile(0x8D0 + i, "SkyrimVentures.esp") as Message
+	Message awayBoom = Game.GetFormFromFile(0x8E0 + i, "SkyrimVentures.esp") as Message
 	bool done = false
 	while !done
 		int gold = PlayerRef.GetItemCount(Gold001)
@@ -444,10 +471,17 @@ Function OpenBusiness(int i)
 			endif
 		else
 			Message menu = NormalMenus[i]
-			if Status[i] == 1
+			if canBuy && Status[i] == 1
 				menu = BoomMenus[i]
+			elseif !canBuy && Status[i] == 1
+				menu = awayBoom
+			elseif !canBuy
+				menu = awayNormal
 			endif
 			int choice2 = menu.Show(BuyPrice(i), SellPrice(i), DividendPerShare(i), Owned[i], MaxShares(), gold)
+			if !canBuy
+				choice2 += 2
+			endif
 			if choice2 == 0
 				Buy(i, 1)
 			elseif choice2 == 1

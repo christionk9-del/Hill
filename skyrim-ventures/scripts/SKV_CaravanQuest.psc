@@ -94,7 +94,7 @@ Function CheckReturn()
 	int payout = Math.Floor(amount * RollReturn(kind))
 	if payout > 0
 		Winnings += payout
-		Debug.Notification("Your caravan is back with " + payout + " gold for you.")
+		Debug.Notification("Your caravan is back with " + payout + " gold for you. Find a Khajiit to collect it.")
 	else
 		Debug.Notification(LossReason() + " Your stake is lost.")
 	endif

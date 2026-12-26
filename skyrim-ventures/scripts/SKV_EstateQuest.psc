@@ -264,11 +264,23 @@ Function CollectIncome()
 EndFunction
 
 Function OpenPlot(int i)
+	; Buying and developing need the hold's jarl or steward. Without them, the
+	; menus are ones with no Buy or Develop buttons.
+	SKV_PeopleQuest people = Game.GetFormFromFile(0x807, "SkyrimVentures.esp") as SKV_PeopleQuest
+	bool canBuy = people && people.LandSellerNear(i)
+	Message awayForSale = Game.GetFormFromFile(0x900 + i, "SkyrimVentures.esp") as Message
+	Message awayOwned = Game.GetFormFromFile(0x910 + i, "SkyrimVentures.esp") as Message
+	Message awayGuarded = Game.GetFormFromFile(0x920 + i, "SkyrimVentures.esp") as Message
 	bool done = false
 	while !done
 		int gold = PlayerRef.GetItemCount(Gold001)
 		if !Bought[i]
-			if ForSaleMenus[i].Show(LandPrice(i), DevelopCost(i, 0), IncomeAt(i, 1), IncomeAt(i, 3), gold) == 0
+			Message offer = awayForSale
+			if canBuy
+				offer = ForSaleMenus[i]
+			endif
+			int answer = offer.Show(LandPrice(i), DevelopCost(i, 0), IncomeAt(i, 1), IncomeAt(i, 3), gold)
+			if canBuy && answer == 0
 				BuyLand(i)
 			else
 				done = true
@@ -284,8 +296,12 @@ Function OpenPlot(int i)
 			endif
 		else
 			Message menu = OwnedMenus[i]
-			if Guarded[i]
+			if canBuy && Guarded[i]
 				menu = GuardedMenus[i]
+			elseif !canBuy && Guarded[i]
+				menu = awayGuarded
+			elseif !canBuy
+				menu = awayOwned
 			endif
 			int nextCost = 0
 			float nextIncome = 0.0
@@ -294,6 +310,9 @@ Function OpenPlot(int i)
 				nextIncome = IncomeAt(i, Level[i] + 1)
 			endif
 			int choice2 = menu.Show(Level[i], PlotIncome(i), BuildWeeks[i], nextCost, nextIncome, GuardWage(i), SaleValue(i), gold)
+			if !canBuy
+				choice2 += 1
+			endif
 			if choice2 == 0
 				Develop(i)
 			elseif choice2 == 1

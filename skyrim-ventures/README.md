@@ -2,7 +2,7 @@
 
 An investing mod for Skyrim Special Edition and Anniversary Edition on PC. Buy shares in five businesses, collect weekly dividends, back Khajiit caravans, buy and develop land, pay taxes to the jarls, save or borrow at the bank, and deal with debt collectors if you don't pay. It needs no other mods and no SKSE.
 
-**Status:** version 3. The ledger power has been confirmed to appear in-game. The rest passes automated tests outside the game, but has not been confirmed in Skyrim. Test it on a copy of your save.
+**Status:** version 4. The ledger power has been confirmed to appear in-game. The rest passes automated tests outside the game, but has not been confirmed in Skyrim. Test it on a copy of your save.
 
 ## Install
 
@@ -12,6 +12,25 @@ An investing mod for Skyrim Special Edition and Anniversary Edition on PC. Buy s
 4. Open the magic menu, choose **Powers**, equip **Business Ledger**, and press your shout key.
 
 By hand: extract the zip into Skyrim's `Data` folder and enable `SkyrimVentures.esp` in the game's mod menu.
+
+## Doing business in person
+
+Stand within a few steps of the right person and open the ledger. You can sell, collect, withdraw, repay and pay taxes from anywhere, except for caravan winnings.
+
+| To do this | Stand next to |
+|---|---|
+| Buy shares in The Bannered Mare | Hulda or Ysolda |
+| Buy shares in Riverwood Trader | Lucan or Camilla Valerius |
+| Buy shares in Warmaiden's | Adrianne Avenicci or Ulfberth War-Bear |
+| Buy shares in Left Hand Mine | Skaggi Scar-Face or Sosia Tremellia |
+| Buy shares in East Empire Company | Vittoria Vici (Solitude) or Orthus Endario (Windhelm) |
+| Buy or develop land | The hold's jarl or steward |
+| Back a caravan or collect winnings | Any friendly Khajiit |
+| Deposit with a merchant | Any merchant |
+| Deposit with a jarl | A jarl who trusts you |
+| Borrow | Any merchant, or a jarl who trusts you |
+
+A jarl trusts you if they count you as a friend, or you have done the work that leads to becoming thane of their hold. In Whiterun, finishing Dragon Rising, which earns the Axe of Whiterun, also counts.
 
 ## How it works
 
@@ -63,21 +82,22 @@ Back one caravan at a time with 500 to 5,000 gold. If it is lost, you lose the w
 
 ## The bank
 
-- Savings earn 1 percent a week, up to 200 gold a week.
+- Savings with merchants earn 1 percent a week, up to 200 gold. Every four weeks there is a 1 in 10 chance that a corrupt merchant takes 20 to 60 percent of them.
+- Savings with jarls earn 2 percent a week, up to 400 gold, and are safe from corruption.
 - Borrow 1,000, 5,000 or 10,000 gold, one loan at a time. There is a 5 percent fee up front and 6 percent interest a week. Debt stops growing at twice the amount borrowed.
 - Loans are due in four to five weeks. You can repay early, in full or in part.
-- If a loan is overdue, the bank takes your savings. If you still owe money, collectors come every week, when you are outdoors and not fighting or riding.
+- If a loan is overdue, your savings are taken, merchants' first and then the jarls'. If you still owe money, collectors come every week, when you are outdoors and not fighting or riding.
 - You can pay in full, pay half, hand over shares, or fight. Two attack the first time, then three, then four. Killing them does not clear the debt.
 - The collectors are the game's own levelled bandits, so they are named "Bandit".
 
-## Updating from version 1 or 2
+## Updating from an earlier version
 
-Save, exit the game, replace the old mod with the new zip, and load your save. Your shares, dividends, savings and loan carry over.
+Save, exit the game, replace the old mod with the new zip, and load your save. Your shares, dividends, land, caravan, savings and loan carry over. Existing savings count as savings with merchants.
 
 ## Quick test
 
 1. Open the console with `~` and enter `player.additem f 20000`.
-2. Buy shares, then check that your gold drops by the right amount.
+2. Stand next to Hulda in The Bannered Mare, open the ledger and buy shares, then check that your gold drops by the right amount.
 3. Wait eight in-game days. You should see a dividend message.
 4. Open the ledger, collect the dividends, then save, reload and check that your shares are still there.
 5. To test the collectors, borrow 1,000 gold, spend it or drop it, keep no savings, and wait 36 days. Then go outdoors, away from towns, and wait up to an hour.

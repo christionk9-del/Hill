@@ -219,6 +219,9 @@ class Script:
                 put(a[0], [default(t)] * get(a[1]))
             elif op == 31:
                 put(a[0], len(get(a[1])))
+            elif op == 34:
+                arr, x, start = get(a[0]), get(a[2]), get(a[3])
+                put(a[1], next((i for i in range(start, len(arr)) if arr[i] == x), -1))
             elif op in (32, 33):
                 arr, i = get(a[1] if op == 32 else a[0]), get(a[2] if op == 32 else a[1])
                 if arr is None or not 0 <= i < len(arr):

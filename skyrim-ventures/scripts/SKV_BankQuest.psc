@@ -151,7 +151,15 @@ Function TakeSavings()
 	if amount > 0
 		Savings -= amount
 		ReduceDebt(amount)
-		Debug.Notification("The bank took " + amount + " gold from your savings.")
+		Debug.Notification("Your lender took " + amount + " gold from your savings.")
+	endif
+	SKV_CourtQuest court = Game.GetFormFromFile(0x808, "SkyrimVentures.esp") as SKV_CourtQuest
+	if court && Debt > 0.0
+		amount = court.Seize(DebtOwed())
+		if amount > 0
+			ReduceDebt(amount)
+			Debug.Notification("Your lender took " + amount + " gold from your court savings.")
+		endif
 	endif
 EndFunction
 
@@ -175,37 +183,31 @@ EndFunction
 
 ; ---------------------------------------------------------------- menus
 
-Function OpenBank()
+; The front page is in SKV_CourtQuest. These let it use this quest's numbers.
+
+Function CatchUp()
 	Setup()
 	ProcessWeeks()
-	bool done = false
-	while !done
-		int gold = PlayerRef.GetItemCount(Gold001)
-		float daysLeft = DueDate - Utility.GetCurrentGameTime()
-		int choice
-		if Debt <= 0.0
-			choice = BankMenu.Show(Math.Floor(Savings), gold)
-		elseif daysLeft > 0.0
-			choice = LoanMenu.Show(Math.Floor(Savings), DebtOwed(), Math.Ceiling(daysLeft - 0.01), gold)
-		else
-			choice = OverdueMenu.Show(Math.Floor(Savings), DebtOwed(), gold)
-		endif
-		if choice == 0
-			Deposit()
-		elseif choice == 1
-			Withdraw()
-		elseif choice == 2
-			if Debt > 0.0
-				Repay()
-			else
-				Borrow()
-			endif
-		elseif choice == 3
-			HelpMenu.Show()
-		else
-			done = true
-		endif
-	endwhile
+EndFunction
+
+int Function SavingsBalance()
+	return Math.Floor(Savings)
+EndFunction
+
+; Whole days until the loan is due, or 0 if it is overdue
+int Function DaysLeft()
+	int days = Math.Ceiling(DueDate - Utility.GetCurrentGameTime() - 0.01)
+	if days < 0
+		return 0
+	endif
+	return days
+EndFunction
+
+; Removes a fraction of the savings and returns how much was lost
+int Function LoseSavings(float fraction)
+	int amount = Math.Floor(Savings * fraction)
+	Savings -= amount
+	return amount
 EndFunction
 
 ; Turns a menu button into an amount no larger than the limit

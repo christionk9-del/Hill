@@ -10,13 +10,18 @@ ESP, PEX = sys.argv[1:3]
 PART = sys.argv[3] if len(sys.argv) > 3 else "checks"
 RECS = {r["id"]: r for r in esp.read(ESP)}
 TAX_PEX = Pex(f"{PEX}/SKV_TaxQuest.pex")
+PEOPLE_PEX, COURT_PEX = Pex(f"{PEX}/SKV_PeopleQuest.pex"), Pex(f"{PEX}/SKV_CourtQuest.pex")
+KHAJIIT, MERCHANT, JARL = 0x13745, 0x51596, 0x50920
+OWNERS = (0x13BA3, 0x1347A, 0x13BB9, 0x133B8, 0x1327A)
+FAVORS = {0x267EA: 0xA2C9E, 0x2816C: 0xA2C86, 0x29DB0: 0xA2C9B, 0x2816B: 0x65BDF, 0x28170: 0xA34DE,
+          0x267E3: 0xA2CA6, 0x2816E: 0xA34D4, 0x2816D: 0xA34CE, 0x2816F: 0xA34D7}
 HOLDS = (0x267EA, 0x2816C, 0x29DB0, 0x2816B)
 CARAVAN_PEX = Pex(f"{PEX}/SKV_CaravanQuest.pex")
 ESTATE_PEX = Pex(f"{PEX}/SKV_EstateQuest.pex")
 BANK_PEX = Pex(f"{PEX}/SKV_BankQuest.pex")
 QUEST_PEX, EFFECT_PEX = Pex(f"{PEX}/SKV_LedgerQuest.pex"), Pex(f"{PEX}/SKV_LedgerEffect.pex")
 F = lambda r, t: [d for k, d in r["fields"] if k == t]
-FRONT = ("Business shares", "Khajiit caravan", "Land and farms", "Bank", "Taxes", "Close")
+FRONT = ("Business shares", "Khajiit caravan", "Land and farms", "Bank", "Taxes", "Who to see", "Close")
 byedid = {F(r, "EDID")[0][:-1].decode(): r for r in RECS.values() if F(r, "EDID")}
 
 
@@ -45,6 +50,25 @@ class Crime:
             return self.gold
         assert fn.lower() == "modcrimegold" and a[0] > 0 and a[1] is False
         self.gold += a[0]
+
+
+class Favor:
+    """A base game quest."""
+    def __init__(self):
+        self.stages, self.completed = set(), False
+
+    def call(self, fn, *a):
+        return a[0] in self.stages if fn.lower() == "getstagedone" else {"iscompleted": self.completed}[fn.lower()]
+
+
+class Person:
+    def __init__(self, base=1, race=0x13746, factions=(), hold=None, rank=0, hostile=False, dead=False):
+        self.d = dict(getactorbase=base, getrace=race, getcrimefaction=hold, getrelationshiprank=rank,
+                      ishostiletoactor=hostile, isdead=dead)
+        self.factions = factions
+
+    def call(self, fn, *a):
+        return a[0] in self.factions if fn.lower() == "isinfaction" else self.d[fn.lower()]
 
 
 class Thug:
@@ -100,13 +124,17 @@ class World:
         self.rng, self.day, self.controls = random.Random(seed), day, True
         self.player, self.shown, self.clicks, self.notes = Player(gold), [], [], []
         self.rt = self.gt = self.bt = self.lt = self.ct = self.tt = None
-        self.crime = {h: Crime() for h in HOLDS}
+        self.crime = {h: Crime() for h in FAVORS}
+        self.favors = {q: Favor() for q in (*FAVORS.values(), 0x2610C)}
+        self.jt = None
+        self.everyone()
         st = {("utility", "getcurrentgametime"): lambda: self.day,
               ("utility", "randomfloat"): self.rng.uniform,
               ("utility", "randomint"): self.rng.randint,
               ("math", "floor"): math.floor, ("math", "ceiling"): math.ceil,
               ("game", "ismovementcontrolsenabled"): lambda: self.controls,
-              ("game", "getformfromfile"): lambda i, f: {0x803: self.bank, 0x804: self.land, 0x805: self.van, 0x806: self.tax, 0x815: self.res(0x1000815)}[i] if f == "SkyrimVentures.esp" else None,
+              ("game", "getformfromfile"): lambda i, f: {0x803: self.bank, 0x804: self.land, 0x805: self.van, 0x806: self.tax, 0x807: self.people, 0x808: self.court}.get(i) or self.res(0x1000000 + i) if f == "SkyrimVentures.esp" else None,
+              ("game", "findrandomactorfromref"): lambda c, r: self.meet(),
               ("utility", "wait"): lambda s: None,
               ("math", "sin"): lambda d: math.sin(math.radians(d)),
               ("math", "cos"): lambda d: math.cos(math.radians(d)),
@@ -118,16 +146,34 @@ class World:
         self.land = Script(ESTATE_PEX, st, {"registerforsingleupdategametime": lambda h: setattr(self, "lt", self.day + h / 24)})
         self.van = Script(CARAVAN_PEX, st, {"registerforsingleupdategametime": lambda h: setattr(self, "ct", self.day + h / 24)})
         self.tax = Script(TAX_PEX, st, {"registerforsingleupdategametime": lambda h: setattr(self, "tt", self.day + h / 24)})
+        self.rng2 = random.Random(seed + 1)
+        self.people = Script(PEOPLE_PEX, st)
+        self.court = Script(COURT_PEX, st, {"registerforsingleupdategametime": lambda h: setattr(self, "jt", self.day + h / 24)})
         # Fill properties exactly as the plugin's VMAD does
-        for name, inst in (("SKV_LedgerQuest", self.q), ("SKV_BankQuest", self.bank), ("SKV_EstateQuest", self.land), ("SKV_CaravanQuest", self.van), ("SKV_TaxQuest", self.tax)):
+        for name, inst in (("SKV_LedgerQuest", self.q), ("SKV_BankQuest", self.bank), ("SKV_EstateQuest", self.land), ("SKV_CaravanQuest", self.van), ("SKV_TaxQuest", self.tax),
+                           ("SKV_PeopleQuest", self.people), ("SKV_CourtQuest", self.court)):
             for k, v in esp.vmad(F(byedid[name], "VMAD")[0])[2][name].items():
                 inst.setprop(k, [self.res(x) for x in v] if isinstance(v, list) else self.res(v))
         self.bank.call("OnInit")
         self.land.call("OnInit")
         self.tax.call("OnInit")
+        self.court.call("OnInit")
         self.e = Script(EFFECT_PEX, st)
         self.e.setprop("LedgerQuest", self.q)
         self.q.call("OnInit")
+
+    def meet(self):
+        self.turn = getattr(self, "turn", 0) + 1
+        crowd = [self.player, *self.near]
+        return crowd[self.turn % len(crowd)] if len(crowd) > 6 else self.rng2.choice(crowd)
+
+    def everyone(self):
+        """Stand next to every kind of dealer, so tests can buy freely."""
+        self.near = [Person(o) for o in OWNERS] + [Person(factions=(MERCHANT,)), Person(race=KHAJIIT)]
+        self.near += [self.jarl(h, rank=1) for h in HOLDS]
+
+    def jarl(self, hold, **k):
+        return Person(factions=(JARL,), hold=self.crime[hold], **k)
 
     def res(self, fid):
         if fid == 0x14:
@@ -136,6 +182,11 @@ class World:
             return self.q
         if fid == byedid["SKV_EstateQuest"]["id"]:
             return self.land
+        for name, inst in (("SKV_BankQuest", self.bank), ("SKV_PeopleQuest", self.people)):
+            if fid == byedid[name]["id"]:
+                return inst
+        if fid in self.favors:
+            return self.favors[fid]
         if fid in self.crime:
             return self.crime[fid]
         r = RECS.get(fid)
@@ -148,7 +199,7 @@ class World:
 
     def wait(self, days):
         end = self.day + days
-        timers = {"gt": self.q, "bt": self.bank, "lt": self.land, "ct": self.van, "tt": self.tax}
+        timers = {"gt": self.q, "bt": self.bank, "lt": self.land, "ct": self.van, "tt": self.tax, "jt": self.court}
         while True:
             t = min(timers, key=lambda k: getattr(self, k) or 1e9)
             if (getattr(self, t) or 1e9) > end:
@@ -191,7 +242,7 @@ def test_plugin():
                 assert set(props) == want, "every script property is filled"
                 for x in props.values():
                     for i in x if isinstance(x, list) else [x]:
-                        assert i in RECS or i in (0x14, 0xF, 0x3DECB, *HOLDS)
+                        assert i in RECS or 0 < i < 0x100000, "ours or the base game's"
     for r in recs:
         if r["type"] == "MESG":
             t = F(r, "DESC")[0][:-1].decode()
@@ -276,17 +327,17 @@ def test_random_play():
 
 def test_savings():
     w = World(gold=5500); w.update()
-    w.ledger("Bank", "Deposit", "1,000", "Deposit", "10,000")
+    w.ledger("Bank", "Deposit with merchant", "1,000", "Deposit with merchant", "10,000")
     B = w.bank.v
     assert w.player.gold == 0 and B["savings"] == 5500
-    w.ledger("Bank", "Deposit", "100"); assert "SKV_NoGoldMenu" in [s[0] for s in w.shown]
+    w.ledger("Bank", "Deposit with merchant", "100"); assert "SKV_NoGoldMenu" in [s[0] for s in w.shown]
     w.wait(7.1); assert abs(B["savings"] - 5555) < .01
-    w.ledger("Bank", "Withdraw", "Everything")
+    w.ledger("Bank", "Withdraw from merchant", "Everything")
     assert w.player.gold == 5555 and B["savings"] < 1
-    w.ledger("Bank", "Withdraw", "100"); assert "SKV_NoSavingsMenu" in [s[0] for s in w.shown]
+    w.ledger("Bank", "Withdraw from merchant", "100"); assert "SKV_NoSavingsMenu" in [s[0] for s in w.shown]
     w.ledger("Bank", "How the bank works")
     w.player.gold = 10**6
-    w.ledger("Bank", "Deposit", "Everything")
+    w.ledger("Bank", "Deposit with merchant", "Everything")
     w.wait(7); assert B["savings"] < 10**6 + 202, "interest is capped"
 
 
@@ -303,7 +354,7 @@ def test_loan():
     w.wait(60); assert not w.player.thugs and not B["collectorsdue"]
     # Savings cover an overdue loan before collectors are sent
     w = World(gold=20000); w.update(); B = w.bank.v
-    w.ledger("Bank", "Borrow", "1,000", "Deposit", "10,000")
+    w.ledger("Bank", "Borrow", "1,000", "Deposit with merchant", "10,000")
     w.wait(36); assert B["debt"] == 0 and 8000 < B["savings"] < 10000 and not w.player.thugs
 
 
@@ -485,6 +536,107 @@ def test_taxes():
     w.wait(6); assert before == [c.gold for c in w.crime.values()], "paying stops the bounty growing"
     # Never paying: the bounty levels off
     w.wait(7 * 150); assert all(c.gold < 2500 for c in w.crime.values()) and max(c.gold for c in w.crime.values()) >= 2000
+
+
+def test_in_person():
+    w = World(gold=200000); w.update(); w.near = []
+    menus = lambda: [x[0] for x in w.shown]
+    w.ledger("Who to see"); assert w.shown[0][0] == "SKV_FrontMenuNoKhajiit", "no caravan button"
+    # Shares: each owner sells only their own business
+    top = [x[:-1].decode() for x in F(byedid["SKV_MainMenu"], "ITXT")][:5]
+    ids = ("Mare", "Trader", "Warmaiden", "Mine", "Company")
+    for k, base in enumerate((0x13BA3, 0x13BAB, 0x1347A, 0x1347B, 0x13BB9, 0x13B9F, 0x133B8, 0x133B9, 0x1327A, 0x1413B)):
+        w.near = [Person(base)]
+        w.ledger(top[k // 2], "Buy 1"); assert w.var("Owned")[k // 2] == k % 2 + 1
+        other = (k // 2 + 1) % 5
+        w.ledger(top[other]); assert menus()[2] == f"SKV_{ids[other]}NormalAway"
+    # Selling works from anywhere, in normal and boom times
+    w.near = []
+    w.ledger(MARE, "Sell 1"); assert w.var("Owned")[0] == 1
+    w.var("Status")[0] = 1
+    w.ledger(MARE, "Sell all"); assert w.var("Owned")[0] == 0 and "SKV_MareBoomAway" in menus()
+    # Khajiit: must be friendly and alive
+    for bad in (dict(hostile=True), dict(dead=True)):
+        w.near = [Person(race=KHAJIIT, **bad)]; w.ledger(); assert menus()[0] == "SKV_FrontMenuNoKhajiit"
+    w.near = [Person(race=KHAJIIT), Person(), Person()]
+    w.ledger("Khajiit caravan", "Across Skyrim", "500"); assert w.van.v["route"] == 1
+    # Land: the right hold's jarl or steward
+    L, plots = w.land.v, ("Plains Farm", "Timber Lot", "Honey Orchard", "Stone Quarry", "Vineyard")
+    for i, (hold, steward) in enumerate(((0, 0x13BBA), (0, 0x1A6A2), (3, 0x13349), (1, 0x133B2), (2, 0x13274))):
+        w.near = [w.jarl(HOLDS[(hold + 1) % 4])]
+        w.ledger(LAND, plots[i]); assert not L["bought"][i] and menus()[2].endswith("ForSaleAway")
+        w.near = [w.jarl(HOLDS[hold])]; w.ledger(LAND, plots[i], "Buy this land"); assert L["bought"][i]
+        w.near = [Person(steward)]; w.ledger(LAND, plots[i], "Develop"); assert L["buildweeks"][i] == 1
+        w.near = []
+        w.ledger(LAND, plots[i], "Hire guards", "Dismiss guards", "Hire guards"); assert L["guarded"][i]
+        w.ledger(LAND, plots[i], "Sell", "Sell it"); assert not L["bought"][i]
+
+
+def test_trust():
+    w = World(gold=50000); w.update()
+    C, menus = w.court.v, lambda: [x[0] for x in w.shown]
+    def try_deposit(*near):
+        w.near = list(near); before = C["savings"]
+        w.ledger("Bank", "Deposit with jarl", *(["1,000"] if expected else []))
+        return C["savings"] - before == 1000
+    expected = False
+    assert not try_deposit() and "SKV_NeedJarl" in menus()
+    for hold, quest in FAVORS.items():
+        expected = False
+        assert not try_deposit(w.jarl(hold)) and "SKV_NeedTrust" in menus()
+        w.favors[quest].stages = {0, 200}
+        assert not try_deposit(w.jarl(hold)), "quest shut down without a favor"
+        w.favors[quest].stages = {0, 10}
+        expected = True; assert try_deposit(w.jarl(hold))
+        w.favors[quest].stages = set()
+        assert try_deposit(w.jarl(hold, rank=1)), "friends count"
+        w.favors[quest].completed = True; assert try_deposit(w.jarl(hold))
+        w.favors[quest].completed = False
+    w.favors[0x2610C].completed = True
+    assert try_deposit(w.jarl(HOLDS[0])), "axe of Whiterun"
+    expected = False; assert not try_deposit(w.jarl(HOLDS[1])), "only counts in Whiterun"
+    # Merchants and loans
+    w.near = []; w.ledger("Bank", "Deposit with merchant"); assert "SKV_NeedMerchant" in menus()
+    w.ledger("Bank", "Borrow"); assert "SKV_NeedLender" in menus() and w.bank.v["debt"] == 0
+    w.near = [w.jarl(HOLDS[1])]; w.ledger("Bank", "Borrow"); assert "SKV_NeedLender" in menus()
+    w.near = [w.jarl(HOLDS[1], rank=2)]; w.ledger("Bank", "Borrow", "1,000"); assert w.bank.v["debt"] == 1050
+    w.near = []; w.ledger("Bank", "Repay loan", "As much as I can"); assert w.bank.v["debt"] == 0
+    g = w.player.gold; b = int(C["savings"]); w.ledger("Bank", "Withdraw from court", "Everything")
+    assert w.player.gold == g + b and C["savings"] < 1
+
+
+def test_court_savings():
+    w = World(gold=20000); w.update(); C = w.court.v
+    w.ledger("Bank", "Deposit with jarl", "10,000", "Deposit with merchant", "10,000")
+    w.wait(7.1); assert abs(C["savings"] - 10200) < .01 and abs(w.bank.v["savings"] - 10100) < .01
+    # Corruption: about 1 month in 10, a fifth to three fifths, never the court's
+    hits = 0
+    for seed in range(400):
+        w = World(gold=20000, seed=seed); w.update()
+        w.bank.v["savings"], w.court.v["savings"] = 10000.0, 10000.0
+        w.wait(28.1)
+        full = 10000 * 1.01 ** 4
+        if w.bank.v["savings"] < full - 1:
+            hits += 1
+            assert .38 < w.bank.v["savings"] / full < .82 and any("corrupt" in n for n in w.notes)
+        assert w.court.v["savings"] > 10800
+    assert 22 <= hits <= 60, hits
+    # Overdue loans reach court savings too, and only take what is owed
+    w = World(gold=0); w.update()
+    w.ledger("Bank", "Borrow", "10,000", "Deposit with jarl", "Everything")
+    w.court.v["savings"] = 20000.0
+    w.wait(36); assert w.bank.v["debt"] == 0 and 5000 < w.court.v["savings"] < 12000 and not w.player.thugs
+
+
+def test_scan_finds_everyone():
+    """In a crowd of six, the right person is almost always noticed."""
+    w = World(); w.update()
+    w.near = [Person() for _ in range(5)] + [Person(race=KHAJIIT)]
+    w.meet = lambda: w.rng2.choice([w.player, *w.near])
+    found = 0
+    for _ in range(500):
+        w.people.call("Look"); found += w.people.call("KhajiitNear")
+    assert found >= 485, found
 
 
 def caravan_returns(runs=20000):
