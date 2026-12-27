@@ -14,3 +14,7 @@ int Function GetLevel() native
 Function AddPerk(Perk akPerk) native
 Function RemovePerk(Perk akPerk) native
 bool Function HasPerk(Perk akPerk) native
+bool Function IsGuard() native
+bool Function IsSneaking() native
+Function SetLookAt(ObjectReference akTarget, bool abPathingLookAt = false) native
+Function ClearLookAt() native

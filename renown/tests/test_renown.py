@@ -12,6 +12,7 @@ RECS = {r["id"]: r for r in esp.read(ESP)}
 F = lambda r, t: [d for k, d in r["fields"] if k == t]
 S = lambda b: b[:-1].decode()
 byedid = {S(F(r, "EDID")[0]): r for r in RECS.values() if F(r, "EDID")}
+WPEX = Pex(f"{PEX}/RNR_WorldQuest.pex")
 QPEX, EPEX = Pex(f"{PEX}/RNR_RenownQuest.pex"), Pex(f"{PEX}/RNR_PowerEffect.pex")
 JARL = 0x50920
 HOLDS = (0x267EA, 0x2816C, 0x29DB0, 0x2816B, 0x28170, 0x267E3, 0x2816E, 0x2816D, 0x2816F)
@@ -208,6 +209,135 @@ def test_bounty():
         for how in ("Spend renown", "Spend reputation"):
             assert "RNR_NotEnough" in w.page("Clear a bounty", "Whiterun", how) and (w.renown, w.rep) == (ren, rep) and c.calm == 1000
     w.q.v["renown"] = 51; w.page("Clear a bounty", "Whiterun", "Spend renown"); assert w.renown == 1 and c.calm == 0
+
+
+
+class Guard(Jarl):
+    guard, fighting, looks = True, False, 0
+
+    def call(self, fn, *a):
+        fn = fn.lower()
+        if fn == "isguard": return self.guard
+        if fn == "isincombat": return self.fighting
+        if fn == "setlookat": self.looks += 1; return
+        if fn == "clearlookat": self.looks -= 1; return
+        return super().call(fn, *a)
+
+
+class Hunter:
+    def __init__(self): self.loaded, self.log = True, []
+
+    def call(self, fn, *a):
+        self.log.append(fn.lower())
+        return self.loaded
+
+
+class Outside:
+    inside = False
+
+    def call(self, fn, *a):
+        assert fn.lower() == "isinterior"
+        return self.inside
+
+
+class Wanderer:
+    """The player as RNR_WorldQuest sees them."""
+    def __init__(self): self.d, self.cell, self.hunters = dict(isincombat=False, issneaking=False, isonmount=False), Outside(), []
+
+    def call(self, fn, *a):
+        fn = fn.lower()
+        if fn == "placeactoratme":
+            assert a[0] == byedid["RNR_BountyHunter"]["id"]
+            self.hunters.append(Hunter()); return self.hunters[-1]
+        return {"getanglez": 90.0, "getparentcell": self.cell, **self.d}[fn]
+
+
+class Wide:
+    def __init__(self, rank, seed=1):
+        self.rank, self.day, self.controls, self.near, self.notes, self.p = rank, 40.0, True, [], [], Wanderer()
+        rng = random.Random(seed)
+        self.s = Script(WPEX, {
+            ("utility", "getcurrentgametime"): lambda: self.day, ("utility", "wait"): lambda s: None,
+            ("utility", "randomfloat"): rng.uniform, ("utility", "randomint"): rng.randint,
+            ("game", "ismovementcontrolsenabled"): lambda: self.controls,
+            ("game", "findrandomactorfromref"): lambda c, r: rng.choice([self.p, *self.near]),
+            ("math", "sin"): lambda d: math.sin(math.radians(d)), ("math", "cos"): lambda d: math.cos(math.radians(d)),
+            ("debug", "notification"): self.notes.append},
+            {"registerforsingleupdate": lambda s: setattr(self, "next", s)})
+        props = esp.vmad(F(byedid["RNR_WorldQuest"], "VMAD")[0])[2]["RNR_WorldQuest"]
+        assert props["PlayerRef"] == 0x14 and props["RenownQuest"] == byedid["RNR_RenownQuest"]["id"]
+        self.s.setprop("PlayerRef", self.p); self.s.setprop("RenownQuest", self); self.s.setprop("HunterBase", props["HunterBase"])
+        self.s.call("OnInit")
+
+    def call(self, fn, *a):
+        assert fn.lower() == "rank"
+        return self.rank
+
+    def go(self, days=0.0, times=1):
+        self.day += days
+        for _ in range(times):
+            self.next = None; self.s.call("OnUpdate"); assert self.next == 10
+        return len(self.p.hunters)
+
+
+def test_hunter_record():
+    r = byedid["RNR_BountyHunter"]
+    assert r["type"] == "NPC_" and S(F(r, "FULL")[0]) == "Bounty Hunter"
+    assert struct.unpack("<I", F(r, "TPLT")[0])[0] == 0x3DECB
+    flags = struct.unpack_from("<H", F(r, "ACBS")[0], 18)[0]
+    assert flags == 0x1FFF & ~0x80 & ~0x200, hex(flags)  # all but base data and script
+
+
+def test_guards():
+    said = set()
+    for rank in range(7):
+        w = Wide(rank); g = w.near = [Guard(), Guard()]
+        for _ in range(40):
+            w.go(0.13)
+        lines = {n for n in w.notes if n.startswith("Guard: ")}
+        assert len(lines) == (0 if rank == 3 else 3) and not said & lines and all(x.looks == 0 for x in g)
+        assert all(len(n) < 70 for n in w.notes)
+        said |= lines
+    w = Wide(6); w.near = [Guard()]
+    w.go(times=20); assert len(w.notes) == 1, "one greeting, not a stream"
+    w.go(1, 20); assert len(w.notes) == 1, "same guard doesn't repeat straight away"
+    w.near = [Guard()]; w.go(); assert len(w.notes) == 2
+    for k in ("dead", "hostile", "fighting"):
+        w = Wide(6); g = Guard(); setattr(g, k, True); w.near = [g]; w.go(times=5); assert not w.notes, k
+    w = Wide(6); g = Guard(); g.guard = False; w.near = [g]; w.go(times=5); assert not w.notes
+    for k in ("isincombat", "issneaking"):
+        w = Wide(6); w.p.d[k] = True; w.near = [Guard()]; w.go(times=5); assert not w.notes, k
+
+
+def test_hunters():
+    for rank in range(1, 7):
+        w = Wide(rank)
+        for _ in range(60): w.go(1)
+        assert not w.p.hunters, "only the evil are hunted"
+    counts = set()
+    for seed in range(30):
+        w = Wide(0, seed); assert w.go() == 0 and "price on your head" in w.notes[0]
+        assert w.go(.99) == 0
+        n = w.go(2.02); counts.add(n)
+        assert all(h.log == ["moveto", "startcombat"] for h in w.p.hunters)
+        assert w.go(20, 5) == n, "none while the last ones are still around"
+        for h in w.p.hunters: h.loaded = False
+        assert w.go() > n and all(h.log[-2:] == ["disable", "delete"] for h in w.p.hunters[:n])
+        for h in w.p.hunters: h.loaded = False
+        m = len(w.p.hunters); assert w.go(2.9, 5) == m and w.go(3.2) > m
+    assert counts == {2, 3}
+    # Waits for a good moment
+    w = Wide(0); w.go(); w.day += 5
+    w.p.cell.inside = True; assert w.go() == 0
+    w.p.cell.inside = False; w.controls = False; assert w.go() == 0
+    w.controls = True
+    for k in ("isincombat", "isonmount"):
+        w.p.d[k] = True; assert w.go() == 0
+        w.p.d[k] = False
+    assert w.go() > 0
+    # Redemption ends it, and falling again starts a new countdown
+    w = Wide(0); w.go(); w.rank = 1; assert w.go(5) == 0
+    w.rank = 0; assert w.go() == 0 and w.go(.9) == 0 and w.go(2.2) > 0
 
 
 for n, f in list(globals().items()):

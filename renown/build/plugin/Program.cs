@@ -87,7 +87,7 @@ script.Properties.AddRange(new ScriptProperty[]
     List("PricePerks", perks), List("RankMenus", alone), List("RankJarlMenus", withJarl),
     Obj("HelpMenu", Menu(0x850, "RNR_Help", "How this works",
         "Renown is how well known you are, from 1 to 1000. Levels give 10, quests 5, dragon souls 5, cleared dungeons 3 and small tasks 1. Every 100 renown makes prices 5 percent better.\n\n" +
-        "Reputation is what people think of you, from -1000 (evil) to 1000 (saint). Quests give 10 and small tasks 2. Each murder costs 50. Killing enemies doesn't count.\n\n" +
+        "Reputation is what people think of you, from -1000 (evil) to 1000 (saint). Quests give 10 and small tasks 2. Each murder costs 50. Killing enemies doesn't count. Guards greet you by reputation, and bounty hunters come for anyone evil.\n\n" +
         "Stand next to a jarl to throw a festival for renown. Spend renown or good reputation to clear a bounty.", "Back")),
     Obj("CountsMenu", Menu(0x851, "RNR_Counts", "Deeds counted",
         "These should match General Stats in the game's own menu.\n\nLevel: %.0f\nQuests: %.0f\nSmall tasks: %.0f\nDungeons cleared: %.0f\nDragon souls: %.0f\nMurders: %.0f", "Back")),
@@ -112,6 +112,35 @@ var quest = new Quest(questKey, SkyrimRelease.SkyrimSE)
 };
 quest.VirtualMachineAdapter.Scripts.Add(script);
 mod.Quests.Add(quest);
+
+// Everything but the name comes from LvlBanditMelee1H, which scales with the player.
+var hunter = new Npc(Own(0x804), SkyrimRelease.SkyrimSE) { EditorID = "RNR_BountyHunter", Name = "Bounty Hunter" };
+hunter.Template.SetTo(Vanilla(0x03DECB));
+hunter.Race.SetTo(Vanilla(0x013746));  // NordRace, replaced by the template
+hunter.Class.SetTo(Vanilla(0x01326B)); // Citizen, replaced by the template
+hunter.Configuration.TemplateFlags =
+    NpcConfiguration.TemplateFlag.Traits | NpcConfiguration.TemplateFlag.Stats | NpcConfiguration.TemplateFlag.Factions |
+    NpcConfiguration.TemplateFlag.SpellList | NpcConfiguration.TemplateFlag.AIData | NpcConfiguration.TemplateFlag.AIPackages |
+    NpcConfiguration.TemplateFlag.ModelAnimation | NpcConfiguration.TemplateFlag.Inventory |
+    NpcConfiguration.TemplateFlag.DefPackList | NpcConfiguration.TemplateFlag.AttackData | NpcConfiguration.TemplateFlag.Keywords;
+hunter.Configuration.Level = new NpcLevel { Level = 1 };
+hunter.Configuration.SpeedMultiplier = 100;
+hunter.PlayerSkills = new PlayerSkills { Health = 100, Magicka = 100, Stamina = 100 };
+mod.Npcs.Add(hunter);
+
+var worldScript = new ScriptEntry { Name = "RNR_WorldQuest" };
+worldScript.Properties.AddRange(new ScriptProperty[]
+{
+    Obj("PlayerRef", Vanilla(0x14)), Obj("RenownQuest", questKey), Obj("HunterBase", hunter.FormKey),
+});
+var world = new Quest(Own(0x803), SkyrimRelease.SkyrimSE)
+{
+    EditorID = "RNR_WorldQuest", Name = "Renown and Reputation World", NextAliasID = 0,
+    Flags = Quest.Flag.StartGameEnabled | Quest.Flag.RunOnce,
+    VirtualMachineAdapter = new QuestAdapter(),
+};
+world.VirtualMachineAdapter.Scripts.Add(worldScript);
+mod.Quests.Add(world);
 
 var effectScript = new ScriptEntry { Name = "RNR_PowerEffect" };
 effectScript.Properties.Add(Obj("RenownQuest", questKey));

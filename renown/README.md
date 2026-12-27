@@ -2,7 +2,7 @@
 
 Adds renown and reputation to Skyrim Special Edition and Anniversary Edition. It works on an existing save and doesn't need SKSE or any other mod. It is separate from Skyrim Ventures, and the two can run together.
 
-**Status:** version 1. The compiled scripts and the plugin pass automated checks outside the game. Nobody has played it in Skyrim yet, so make a separate save before you install it.
+**Status:** version 2. The compiled scripts and the plugin pass automated checks outside the game. Nobody has played it in Skyrim yet, so make a separate save before you install it.
 
 ## Install
 
@@ -39,6 +39,11 @@ To throw a festival, stand next to a jarl and use the power. It costs 5,000 gold
 
 A quest gives 10, a misc objective gives 2, and a murder costs 50. Only the game's own Murders count is used, so other kills don't matter.
 
+## How people react
+
+- **Guards** near you say something that fits your rank, at most once every 3 in-game hours. It appears as a message in the corner, without a voice. Guards ignore you while you are neutral, sneaking or fighting.
+- **Bounty hunters** come for you while your rank is Evil. Two or three attack outdoors, first after 1 to 3 days and then every 3 to 6 days. They stop once your reputation is above -750. They scale with your level.
+
 ## Clearing a bounty
 
 Spend 1 point of renown or good reputation for every 20 gold of bounty, rounded up. Spending renown can also lower your price bonus.
@@ -51,6 +56,10 @@ Past deeds count, but they can't take renown above 500 or reputation past 500 ei
 
 - Deeds are read from the game's General Stats every 15 in-game minutes. The **Deeds counted** page shows the numbers the mod sees. They should match the game's own menu.
 - Anything the game counts as a quest helps your reputation, including evil ones.
+
+## Updating from version 1
+
+Save and exit, replace the old version, and load your save. Your renown and reputation carry over.
 
 ## Build
 
