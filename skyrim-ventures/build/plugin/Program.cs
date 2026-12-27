@@ -43,12 +43,12 @@ var main = Menu(0x810, "SKV_MainMenu", "Business shares",
     "Collect dividends", "How this works", "Back");
 // SKV_LedgerQuest looks these up by ID. The caravan is only offered when a Khajiit is near.
 const string frontText = "Dividends to collect: %.0f gold\nShares would sell for: %.0f gold\nYour gold: %.0f";
-string[] frontButtons = { "Business shares", "Land and farms", "Bank", "Taxes", "Who to see", "Close" };
+string[] frontButtons = { "Business shares", "Land and farms", "Investment property", "Bank", "Taxes", "Who to see", "Close" };
 Menu(0x815, "SKV_FrontMenu", "Business Ledger", frontText, frontButtons.Prepend("Khajiit caravan").ToArray());
 Menu(0x816, "SKV_FrontMenuNoKhajiit", "Business Ledger", frontText, frontButtons);
 Menu(0x817, "SKV_WhoToSee", "Who to see",
     "You can sell, collect and withdraw from anywhere. To buy, stand next to the right person and open the ledger.\n\n" +
-    "Shares: the business owner.\nLand: the hold's jarl or steward.\nCaravans: any Khajiit.\n" +
+    "Shares: the business owner.\nLand and property: the hold's jarl or steward.\nCaravans: any Khajiit.\n" +
     "Savings: any merchant, or a jarl you've done a favor for.\nLoans: the same people.",
     "Back");
 var help = Menu(0x811, "SKV_HelpMenu", "How this works",
@@ -162,11 +162,12 @@ for (uint i = 0; i < plots.Length; i++)
     const string figures =
         "Level: %.0f of 3\nWeekly income: about %.0f gold\nBuilding weeks left: %.0f\n" +
         "Next level costs: %.0f gold\nNext level earns: about %.0f gold a week\n";
+    const string sells = "\nLand prices here: up %.0f percent so far";
     const string tail = "\nSells for: %.0f gold\nYour gold: %.0f";
-    var offer = $"{p.About}\n{p.Stages}\n\nPrice: %.0f gold\nLevel 1 costs: %.0f gold\n" +
+    var offer = $"{p.About}\n{p.Stages}\n\nPrice: %.0f gold, up %.0f percent so far\nLevel 1 costs: %.0f gold\n" +
         "Level 1 earns: about %.0f gold a week\nLevel 3 earns: about %.0f gold a week\nYour gold: %.0f";
-    var unguardedText = $"{p.Stages}\n\n{figures}Guards would cost: %.0f gold a week{tail}";
-    var guardedText = $"{p.Stages}\n\n{figures}Guards cost: %.0f gold a week{tail}";
+    var unguardedText = $"{p.Stages}\n\n{figures}Guards would cost: %.0f gold a week{sells}{tail}";
+    var guardedText = $"{p.Stages}\n\n{figures}Guards cost: %.0f gold a week{sells}{tail}";
     var toBuild = $"\n\nTo develop it, see {p.Seller}.";
     forSale.Add(Menu(0x870 + i, $"SKV_{p.Id}ForSale", p.Name, offer, "Buy this land", "Back"));
     owned.Add(Menu(0x880 + i, $"SKV_{p.Id}Owned", p.Name, unguardedText, "Develop", "Hire guards", "Sell", "Back"));
@@ -186,7 +187,7 @@ var landMenus = new (string Property, Message Menu)[]
     ("HelpMenu", Menu(0x861, "SKV_LandHelpMenu", "How land works",
         "Buy and develop land in person, with the hold's jarl or steward. Bare land earns nothing. Develop it to level 1 and it pays you every seven days. Levels 2 and 3 pay much more. Building takes one week, then two, then three.\n\n" +
         "Raiders can stop work for two to four weeks. You can pay to fix the damage at once. Guards make raids much rarer, and their wages come out of the income.\n\n" +
-        "Selling returns three quarters of what you spent.", "Back")),
+        "Land slowly gains value, whether you own it or not. Selling returns three quarters of what the land is worth and what you spent on building.", "Back")),
     ("NoGoldMenu", noGold),
     ("NoIncomeMenu", Menu(0x862, "SKV_NoIncomeMenu", "Land and farms", "There is no income to collect yet.", "Back")),
     ("BusyMenu", Menu(0x863, "SKV_BusyMenu", "Land and farms", "The builders are still working on the last job.", "Back")),
@@ -389,6 +390,64 @@ var peopleQuest = StartingQuest(0x807, "SKV_PeopleQuest", "Skyrim Ventures Peopl
     {
         0x0A2C9E, 0x0A2C86, 0x0A2C9B, 0x065BDF, 0x0A34DE, 0x0A2CA6, 0x0A34D4, 0x0A34CE, 0x0A34D7,
     }.Select(Vanilla)));
+
+(string Id, string Name, string Button, string About, string Seller)[] houses =
+{
+    ("Whiterun", "Plains District house", "Whiterun", "A sturdy house near the market.", "Whiterun's jarl or steward"),
+    ("Reach", "Markarth stone flats", "The Reach", "Dwarven rooms cut into the cliff.", "the Reach's jarl or steward, in Markarth"),
+    ("Haafingar", "Solitude townhouse", "Haafingar", "Tall windows, close to the Blue Palace.", "Haafingar's jarl or steward, in Solitude"),
+    ("Rift", "Riften canal lodgings", "The Rift", "Cheap rooms above the canal.", "the Rift's jarl or steward, in Riften"),
+    ("Falkreath", "Falkreath cottage", "Falkreath", "Quiet, with a view of the graveyard.", "Falkreath's jarl or steward"),
+    ("Eastmarch", "Windhelm row house", "Eastmarch", "Thick walls and an old hearth.", "Eastmarch's jarl or steward, in Windhelm"),
+    ("Pale", "Dawnstar boarding house", "The Pale", "Bunks for sailors and miners.", "the Pale's jarl, in Dawnstar"),
+    ("Hjaalmarch", "Morthal lake cabin", "Hjaalmarch", "Damp, but the fishing is good.", "Hjaalmarch's jarl or steward, in Morthal"),
+    ("Winterhold", "Winterhold lodge", "Winterhold", "Rooms for the College's visitors.", "Winterhold's jarl or steward"),
+};
+var houseForSale = new List<FormKey>();
+var houseAway = new List<FormKey>();
+var houseOwned = new List<FormKey>();
+for (uint i = 0; i < houses.Length; i++)
+{
+    var h = houses[i];
+    var offer = $"{h.About}\n\nPrice: %.0f gold, up %.0f percent so far\nRent: %.0f gold a week\nYour gold: %.0f";
+    houseForSale.Add(Menu(0x940 + i, $"SKV_{h.Id}House", h.Name, offer, "Buy it", "Back").FormKey);
+    houseAway.Add(Menu(0x950 + i, $"SKV_{h.Id}HouseAway", h.Name, $"{offer}\n\nTo buy it, see {h.Seller}.", "Back").FormKey);
+    houseOwned.Add(Menu(0x960 + i, $"SKV_{h.Id}HouseOwned", h.Name,
+        $"{h.About}\n\nYou paid: %.0f gold\nWorth now: %.0f gold\nPrices here: up %.0f percent so far\nRent: %.0f gold a week\n" +
+        "Weeks until new tenants: %.0f\nSells for: %.0f gold\nYour gold: %.0f", "Sell", "Back").FormKey);
+}
+
+// Looked up by ID 0x809
+StartingQuest(0x809, "SKV_RealtyQuest", "Skyrim Ventures Property",
+    Obj("PlayerRef", player), Obj("Gold001", gold),
+    Obj("JarlFaction", Vanilla(0x050920)), Obj("StewardFaction", Vanilla(0x050922)),
+    KeyList("HoldFactions", crimeFactions.Concat(new uint[] { 0x028170, 0x0267E3, 0x02816E, 0x02816D, 0x02816F }.Select(Vanilla))),
+    KeyList("Stewards", new uint[]
+    {
+        0x013BBA, 0x01A6A2, // Whiterun: Proventus Avenicci, Brill
+        0x0133B2, 0x0133B3, // The Reach: Raerek, Reburrus Quintilius
+        0x013274, 0x013274, // Haafingar: Falk Firebeard
+        0x013349, 0x013362, // The Rift: Anuriel, Hemming Black-Briar
+        0x013659, 0x013659, // Falkreath: Nenya
+        0x014135, 0x014135, // Eastmarch: Jorleif
+        0x013613, 0x013613, // The Pale: Bulfrek, the jarl's servant
+        0x0135E7, 0x0135E7, // Hjaalmarch: Aslfur
+        0x01C182, 0x01C182, // Winterhold: Malur Seloth
+    }.Select(Vanilla)),
+    KeyList("ForSaleMenus", houseForSale), KeyList("AwayMenus", houseAway), KeyList("OwnedMenus", houseOwned),
+    Obj("HomeMenu", Menu(0x970, "SKV_RealtyMenu", "Investment property",
+        "Rent to collect: %.0f gold\nExpected each week: %.0f gold\nYour property would sell for: %.0f gold\nYour gold: %.0f",
+        houses.Take(5).Select(h => h.Button).Concat(new[] { "More holds", "Collect rent", "How property works", "Back" }).ToArray()).FormKey),
+    Obj("MoreMenu", Menu(0x971, "SKV_RealtyMore", "Investment property", "Which hold?",
+        houses.Skip(5).Select(h => h.Button).Append("Back").ToArray()).FormKey),
+    Obj("HelpMenu", Menu(0x972, "SKV_RealtyHelp", "How property works",
+        "Each hold has one house to buy, in person, from its jarl or steward. You can't move in: tenants live there and pay you rent every seven days.\n\n" +
+        "Prices rise by about 1 percent a week, whether you own the house or not, and rent rises with them. Some weeks prices dip.\n\n" +
+        "Tenants sometimes leave, and the house then stands empty for a week or two. Selling pays nine tenths of what the house is worth.\n\n" +
+        "Whiterun, the Reach, Haafingar and the Rift tax property.", "Back").FormKey),
+    Obj("NoGoldMenu", noGold.FormKey),
+    Obj("NoRentMenu", Menu(0x973, "SKV_NoRent", "Investment property", "There is no rent to collect yet.", "Back").FormKey),
+    Obj("ConfirmSellMenu", Menu(0x974, "SKV_ConfirmSellHouse", "Investment property", "Sell this house for %.0f gold?", "Sell it", "Keep it").FormKey));
 
 // Looked up by ID 0x808
 StartingQuest(0x808, "SKV_CourtQuest", "Skyrim Ventures Court",

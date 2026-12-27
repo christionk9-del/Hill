@@ -61,6 +61,28 @@ float Function LandPrice(int i)
 	return 12000.0
 EndFunction
 
+; Land gains value over time, whether you own it or not. Only the land does:
+; building costs and income stay the same, so building to resell never pays.
+SKV_RealtyQuest Function GetRealty()
+	return Game.GetFormFromFile(0x809, "SkyrimVentures.esp") as SKV_RealtyQuest
+EndFunction
+
+int Function MarketPrice(int i)
+	SKV_RealtyQuest realty = GetRealty()
+	if !realty
+		return LandPrice(i) as int
+	endif
+	return Math.Floor(LandPrice(i) * realty.GrowthIn(realty.HoldOfPlot(i)))
+EndFunction
+
+int Function GrowthPercent(int i)
+	SKV_RealtyQuest realty = GetRealty()
+	if !realty
+		return 0
+	endif
+	return realty.GrowthPercent(realty.HoldOfPlot(i))
+EndFunction
+
 ; Cost of going from this level to the next
 int Function DevelopCost(int i, int fromLevel)
 	if fromLevel == 0
@@ -98,9 +120,9 @@ float Function RaidChance(int i)
 	return 0.08
 EndFunction
 
-; Three quarters of everything spent on the plot
+; Three quarters of what the land is worth now and what was spent on building
 int Function SaleValue(int i)
-	int spent = LandPrice(i) as int
+	int spent = MarketPrice(i)
 	int paidLevel = Level[i]
 	if BuildWeeks[i] > 0
 		paidLevel += 1
@@ -279,7 +301,7 @@ Function OpenPlot(int i)
 			if canBuy
 				offer = ForSaleMenus[i]
 			endif
-			int answer = offer.Show(LandPrice(i), DevelopCost(i, 0), IncomeAt(i, 1), IncomeAt(i, 3), gold)
+			int answer = offer.Show(MarketPrice(i), GrowthPercent(i), DevelopCost(i, 0), IncomeAt(i, 1), IncomeAt(i, 3), gold)
 			if canBuy && answer == 0
 				BuyLand(i)
 			else
@@ -309,7 +331,7 @@ Function OpenPlot(int i)
 				nextCost = DevelopCost(i, Level[i])
 				nextIncome = IncomeAt(i, Level[i] + 1)
 			endif
-			int choice2 = menu.Show(Level[i], PlotIncome(i), BuildWeeks[i], nextCost, nextIncome, GuardWage(i), SaleValue(i), gold)
+			int choice2 = menu.Show(Level[i], PlotIncome(i), BuildWeeks[i], nextCost, nextIncome, GuardWage(i), GrowthPercent(i), SaleValue(i), gold)
 			if !canBuy
 				choice2 += 1
 			endif
@@ -336,7 +358,7 @@ bool Function Pay(int cost)
 EndFunction
 
 Function BuyLand(int i)
-	if Pay(LandPrice(i) as int)
+	if Pay(MarketPrice(i))
 		Bought[i] = true
 	endif
 EndFunction

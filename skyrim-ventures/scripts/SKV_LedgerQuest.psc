@@ -357,10 +357,12 @@ Function OpenLedger()
 		elseif choice == 1
 			OpenEstate()
 		elseif choice == 2
-			OpenBank()
+			OpenRealty()
 		elseif choice == 3
-			OpenTaxes()
+			OpenBank()
 		elseif choice == 4
+			OpenTaxes()
+		elseif choice == 5
 			guide.Show()
 		else
 			done = true
@@ -410,6 +412,13 @@ Function OpenCaravan()
 	SKV_CaravanQuest caravan = Game.GetFormFromFile(0x805, "SkyrimVentures.esp") as SKV_CaravanQuest
 	if caravan
 		caravan.OpenCaravan()
+	endif
+EndFunction
+
+Function OpenRealty()
+	SKV_RealtyQuest realty = Game.GetFormFromFile(0x809, "SkyrimVentures.esp") as SKV_RealtyQuest
+	if realty
+		realty.OpenRealty()
 	endif
 EndFunction
 

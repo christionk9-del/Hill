@@ -11,17 +11,19 @@ PART = sys.argv[3] if len(sys.argv) > 3 else "checks"
 RECS = {r["id"]: r for r in esp.read(ESP)}
 TAX_PEX = Pex(f"{PEX}/SKV_TaxQuest.pex")
 PEOPLE_PEX, COURT_PEX = Pex(f"{PEX}/SKV_PeopleQuest.pex"), Pex(f"{PEX}/SKV_CourtQuest.pex")
+REALTY_PEX, STEWARD = Pex(f"{PEX}/SKV_RealtyQuest.pex"), 0x50922
 KHAJIIT, MERCHANT, JARL = 0x13745, 0x51596, 0x50920
 OWNERS = (0x13BA3, 0x1347A, 0x13BB9, 0x133B8, 0x1327A)
 FAVORS = {0x267EA: 0xA2C9E, 0x2816C: 0xA2C86, 0x29DB0: 0xA2C9B, 0x2816B: 0x65BDF, 0x28170: 0xA34DE,
           0x267E3: 0xA2CA6, 0x2816E: 0xA34D4, 0x2816D: 0xA34CE, 0x2816F: 0xA34D7}
+FAVOR_ORDER = tuple(FAVORS)
 HOLDS = (0x267EA, 0x2816C, 0x29DB0, 0x2816B)
 CARAVAN_PEX = Pex(f"{PEX}/SKV_CaravanQuest.pex")
 ESTATE_PEX = Pex(f"{PEX}/SKV_EstateQuest.pex")
 BANK_PEX = Pex(f"{PEX}/SKV_BankQuest.pex")
 QUEST_PEX, EFFECT_PEX = Pex(f"{PEX}/SKV_LedgerQuest.pex"), Pex(f"{PEX}/SKV_LedgerEffect.pex")
 F = lambda r, t: [d for k, d in r["fields"] if k == t]
-FRONT = ("Business shares", "Khajiit caravan", "Land and farms", "Bank", "Taxes", "Who to see", "Close")
+FRONT = ("Business shares", "Khajiit caravan", "Land and farms", "Investment property", "Bank", "Taxes", "Who to see", "Close")
 byedid = {F(r, "EDID")[0][:-1].decode(): r for r in RECS.values() if F(r, "EDID")}
 
 
@@ -133,7 +135,7 @@ class World:
               ("utility", "randomint"): self.rng.randint,
               ("math", "floor"): math.floor, ("math", "ceiling"): math.ceil,
               ("game", "ismovementcontrolsenabled"): lambda: self.controls,
-              ("game", "getformfromfile"): lambda i, f: {0x803: self.bank, 0x804: self.land, 0x805: self.van, 0x806: self.tax, 0x807: self.people, 0x808: self.court}.get(i) or self.res(0x1000000 + i) if f == "SkyrimVentures.esp" else None,
+              ("game", "getformfromfile"): lambda i, f: {0x803: self.bank, 0x804: self.land, 0x805: self.van, 0x806: self.tax, 0x807: self.people, 0x808: self.court, 0x809: self.realty}.get(i) or self.res(0x1000000 + i) if f == "SkyrimVentures.esp" else None,
               ("game", "findrandomactorfromref"): lambda c, r: self.meet(),
               ("utility", "wait"): lambda s: None,
               ("math", "sin"): lambda d: math.sin(math.radians(d)),
@@ -149,15 +151,19 @@ class World:
         self.rng2 = random.Random(seed + 1)
         self.people = Script(PEOPLE_PEX, st)
         self.court = Script(COURT_PEX, st, {"registerforsingleupdategametime": lambda h: setattr(self, "jt", self.day + h / 24)})
+        self.pt, rng3 = None, random.Random(seed + 2)
+        self.realty = Script(REALTY_PEX, {**st, ("utility", "randomfloat"): rng3.uniform, ("utility", "randomint"): rng3.randint},
+                             {"registerforsingleupdategametime": lambda h: setattr(self, "pt", self.day + h / 24)})
         # Fill properties exactly as the plugin's VMAD does
         for name, inst in (("SKV_LedgerQuest", self.q), ("SKV_BankQuest", self.bank), ("SKV_EstateQuest", self.land), ("SKV_CaravanQuest", self.van), ("SKV_TaxQuest", self.tax),
-                           ("SKV_PeopleQuest", self.people), ("SKV_CourtQuest", self.court)):
+                           ("SKV_PeopleQuest", self.people), ("SKV_CourtQuest", self.court), ("SKV_RealtyQuest", self.realty)):
             for k, v in esp.vmad(F(byedid[name], "VMAD")[0])[2][name].items():
                 inst.setprop(k, [self.res(x) for x in v] if isinstance(v, list) else self.res(v))
         self.bank.call("OnInit")
         self.land.call("OnInit")
         self.tax.call("OnInit")
         self.court.call("OnInit")
+        self.realty.call("OnInit")
         self.e = Script(EFFECT_PEX, st)
         self.e.setprop("LedgerQuest", self.q)
         self.q.call("OnInit")
@@ -199,7 +205,7 @@ class World:
 
     def wait(self, days):
         end = self.day + days
-        timers = {"gt": self.q, "bt": self.bank, "lt": self.land, "ct": self.van, "tt": self.tax, "jt": self.court}
+        timers = {"gt": self.q, "bt": self.bank, "lt": self.land, "ct": self.van, "tt": self.tax, "jt": self.court, "pt": self.realty}
         while True:
             t = min(timers, key=lambda k: getattr(self, k) or 1e9)
             if (getattr(self, t) or 1e9) > end:
@@ -415,6 +421,7 @@ LAND = "Land and farms"
 
 def test_land():
     w = World(gold=6900, seed=3); w.update(); L = w.land.v
+    w.pt = None  # prices stand still here; test_growth covers them
     w.ledger(LAND, "How land works", "Collect income")
     assert "SKV_NoIncomeMenu" in [s[0] for s in w.shown]
     w.ledger(LAND, "Vineyard", "Buy this land"); assert "SKV_NoGoldMenu" in [s[0] for s in w.shown]
@@ -509,7 +516,7 @@ def test_caravan():
 
 
 def test_taxes():
-    w = World(gold=100000); w.update(); T = w.tax.v
+    w = World(gold=100000); w.update(); w.pt = None; T = w.tax.v
     w.ledger("Taxes", "How taxes work"); assert w.shown[1][0] == "SKV_TaxClear" and w.shown[1][2] == (28, 0, 100000)
     w.wait(28.1); assert T["owed"] == [0] * 4, "nothing owned, nothing owed"
     w.ledger(MARE, *["Buy up to 5"] * 4)
@@ -639,6 +646,93 @@ def test_scan_finds_everyone():
     assert found >= 485, found
 
 
+ESTATE = "Investment property"
+HOUSES = ("Whiterun", "The Reach", "Haafingar", "The Rift", "Falkreath", "Eastmarch", "The Pale", "Hjaalmarch", "Winterhold")
+HOUSE_IDS = ("Whiterun", "Reach", "Haafingar", "Rift", "Falkreath", "Eastmarch", "Pale", "Hjaalmarch", "Winterhold")
+STEWARDS = (0x13BBA, 0x133B2, 0x13274, 0x13349, 0x13659, 0x14135, 0x13613, 0x135E7, 0x1C182)
+house = lambda k, *clicks: (ESTATE, *(["More holds"] if k > 4 else []), HOUSES[k], *clicks)
+
+
+def test_growth():
+    w = World(gold=50000); w.update(); G, L = w.realty.v, w.land.v
+    price = lambda i: w.land.call("MarketPrice", i)
+    base = [w.land.call("LandPrice", i) for i in range(5)]
+    assert [price(i) for i in range(5)] == base
+    # Each plot follows its own hold, owned or not
+    for i, h in enumerate((0, 0, 3, 1, 2)):
+        G["growth"] = [1.0] * 9; G["growth"][h] = 1.5
+        assert price(i) == base[i] * 1.5
+        w.ledger(LAND, ("Plains Farm", "Timber Lot", "Honey Orchard", "Stone Quarry", "Vineyard")[i])
+        assert w.shown[2][2][:2] == (base[i] * 1.5, 50)
+    G["growth"] = [1.0] * 9
+    w.ledger(LAND, "Plains Farm", "Buy this land", "Develop"); assert w.player.gold == 45500
+    assert w.land.call("SaleValue", 0) == 3375
+    # Building and income don't grow, so building to resell loses money at any price
+    G["growth"][0] = 4.0
+    assert w.land.call("SaleValue", 0) == 3375 + 6750 and w.land.call("DevelopCost", 0, 1) == 2250 and w.land.call("IncomeAt", 0, 3) == 480
+    v = w.land.call("SaleValue", 0); L["buildweeks"][0], L["level"][0] = 0, 1
+    w.ledger(LAND, "Plains Farm", "Develop"); assert w.land.call("SaleValue", 0) - v < 2250
+    g = w.player.gold; w.ledger(LAND, "Plains Farm", "Sell", "Sell it"); assert w.player.gold - g == int((12000 + 1500 + 2250) * .75)
+    # Rises over time, never below the start or above the limit
+    after = []
+    for seed in range(40):
+        w = World(seed=seed); w.update(); G = w.realty.v
+        for _ in range(26):
+            w.wait(7); assert all(1 <= x <= 4 for x in G["growth"])
+        after += G["growth"]
+    avg = sum(after) / len(after); assert 1.22 < avg < 1.38, avg
+    for _ in range(300): w.wait(7)
+    assert all(3.8 < x <= 4 for x in G["growth"])
+
+
+def test_property():
+    w = World(gold=100000); w.update(); R = w.realty.v; menus = lambda: [x[0] for x in w.shown]
+    w.ledger(ESTATE, "How property works", "Collect rent"); assert "SKV_NoRent" in menus()
+    total = 0
+    for k, hold in enumerate(FAVOR_ORDER):
+        value = int(w.realty.call("BasePrice", k)); total += value
+        w.near = [w.jarl(FAVOR_ORDER[(k + 1) % 9]), Person(factions=(MERCHANT,)), Person(factions=(STEWARD,), hold=None)]
+        w.ledger(*house(k)); assert menus()[-3 if k < 5 else -3] == f"SKV_{HOUSE_IDS[k]}HouseAway", menus()
+        for seller in (w.jarl(hold), Person(factions=(STEWARD,), hold=w.crime[hold]), Person(STEWARDS[k])):
+            g = w.player.gold; w.near = [seller]
+            w.ledger(*house(k, "Buy it")); assert R["bought"][k] and R["paid"][k] == value and w.player.gold == g - value
+            w.near = []
+            w.ledger(*house(k, "Sell", "Keep it")); assert R["bought"][k]
+            w.ledger(*house(k, "Sell", "Sell it")); assert not R["bought"][k] and w.player.gold == g - value + int(value * .9 + 1e-6)
+        for bad in (dict(hostile=True), dict(dead=True)):
+            w.near = [w.jarl(hold, **bad)]; w.ledger(*house(k)); assert f"SKV_{HOUSE_IDS[k]}House" not in menus()
+        w.near = [w.jarl(hold)]; w.player.gold = value; w.ledger(*house(k, "Buy it")); assert w.player.gold == 0
+        w.player.gold = 100000
+    assert total == 55000
+    # Rent: 3 percent a week, paid once, from anywhere
+    w.near = []; w.wait(7.1)
+    due = sum(int(w.realty.call("BasePrice", k) * R["growth"][k] * .03 + 1e-6) for k in range(9))
+    assert abs(R["rent"] - due) <= 9 and 1600 < due < 1720
+    g = w.player.gold; w.ledger(ESTATE, "Collect rent"); assert abs(w.player.gold - g - due) <= 9 and R["rent"] < 1
+    # An empty house pays nothing, then fills again
+    R["emptyweeks"] = [2] + [1] * 8; w.wait(7); assert R["rent"] == 0 and R["emptyweeks"][0] == 1
+    w.wait(7); assert R["emptyweeks"][0] == 0 and any("moved in" in n for n in w.notes)
+    w = World(gold=100); w.update(); w.ledger(*house(0, "Buy it")); assert "SKV_NoGoldMenu" in [x[0] for x in w.shown] and w.player.gold == 100
+    # Taxed in the four holds that tax, and nowhere else
+    w = World(gold=100000); w.update()
+    for k in range(9): w.realty.call("BuyHouse", k)
+    for k in range(4): assert w.tax.call("HoldingsValue", k) == w.realty.call("SaleValue", k) > 0
+    t = w.tax.call("HoldingsValue", 0); w.realty.v["growth"][0] = 2.0
+    assert w.tax.call("HoldingsValue", 0) == 2 * t, "tax follows the value"
+    w.day += 7000; w.realty.call("ProcessWeeks"); assert w.realty.v["nextweek"] > w.day
+
+
+def property_returns(runs=60, weeks=52):
+    print(f"Property over {weeks} weeks, all nine houses (55,000 gold)")
+    rent = gain = 0
+    for seed in range(runs):
+        w = World(gold=55000, seed=seed); w.update()
+        for k in range(9): w.realty.call("BuyHouse", k)
+        for _ in range(weeks): w.wait(7)
+        rent += w.realty.v["rent"]; gain += sum(w.realty.call("SaleValue", k) for k in range(9)) - 55000
+    print(f"  Rent {rent / runs / weeks:.0f} gold/week   gain if sold at the end {gain / runs:.0f} gold")
+
+
 def caravan_returns(runs=20000):
     print("\nKhajiit caravan, per trip")
     w = World()
@@ -719,11 +813,14 @@ def economy(runs=60, weeks=26):
     print(f"  Owning everything: {statistics.mean(hold):.0f} gold/week   buying dips and selling peaks: {statistics.mean(trade):.0f} gold/week")
 
 
-if PART == "checks":
-    for n, f in list(globals().items()):
-        if n.startswith("test_"):
-            f()
-            print("ok  ", n)
+if PART.startswith("checks"):
+    # "checks" runs everything; "checks:1/3" runs the first of three shares
+    which, of = map(int, (PART.partition(":")[2] or "1/1").split("/"))
+    for n, f in [x for x in globals().items() if x[0].startswith("test_")][which - 1::of]:
+        f()
+        print("ok  ", n)
+elif PART == "property":
+    property_returns()
 elif PART == "shares":
     economy(weeks=8)
     economy(weeks=26)

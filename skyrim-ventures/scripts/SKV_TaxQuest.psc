@@ -63,14 +63,20 @@ int Function BountyLimit()
 EndFunction
 
 float Function HoldingsValue(int hold)
-	if hold == 0
-		return LedgerQuest.OwnedValue(0) + LedgerQuest.OwnedValue(1) + LedgerQuest.OwnedValue(2) + EstateQuest.OwnedValue(0) + EstateQuest.OwnedValue(1)
-	elseif hold == 1
-		return LedgerQuest.OwnedValue(3) + EstateQuest.OwnedValue(3)
-	elseif hold == 2
-		return LedgerQuest.OwnedValue(4) + EstateQuest.OwnedValue(4)
+	; Both quests number these four holds the same way
+	float value = 0.0
+	SKV_RealtyQuest realty = Game.GetFormFromFile(0x809, "SkyrimVentures.esp") as SKV_RealtyQuest
+	if realty
+		value = realty.OwnedValue(hold)
 	endif
-	return EstateQuest.OwnedValue(2)
+	if hold == 0
+		return value + LedgerQuest.OwnedValue(0) + LedgerQuest.OwnedValue(1) + LedgerQuest.OwnedValue(2) + EstateQuest.OwnedValue(0) + EstateQuest.OwnedValue(1)
+	elseif hold == 1
+		return value + LedgerQuest.OwnedValue(3) + EstateQuest.OwnedValue(3)
+	elseif hold == 2
+		return value + LedgerQuest.OwnedValue(4) + EstateQuest.OwnedValue(4)
+	endif
+	return value + EstateQuest.OwnedValue(2)
 EndFunction
 
 ; ---------------------------------------------------------------- weekly update

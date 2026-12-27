@@ -2,7 +2,7 @@
 
 An investing mod for Skyrim Special Edition and Anniversary Edition on PC. Buy shares in five businesses, collect weekly dividends, back Khajiit caravans, buy and develop land, pay taxes to the jarls, save or borrow at the bank, and deal with debt collectors if you don't pay. It needs no other mods and no SKSE.
 
-**Status:** version 4. The ledger power has been confirmed to appear in-game. The rest passes automated tests outside the game, but has not been confirmed in Skyrim. Test it on a copy of your save.
+**Status:** version 5. The ledger power has been confirmed to appear in-game. The rest passes automated tests outside the game, but has not been confirmed in Skyrim. Test it on a copy of your save.
 
 ## Install
 
@@ -25,6 +25,7 @@ Stand within a few steps of the right person and open the ledger. You can sell, 
 | Buy shares in Left Hand Mine | Skaggi Scar-Face or Sosia Tremellia |
 | Buy shares in East Empire Company | Vittoria Vici (Solitude) or Orthus Endario (Windhelm) |
 | Buy or develop land | The hold's jarl or steward |
+| Buy investment property | The hold's jarl or steward (jarl or Bulfrek in Dawnstar) |
 | Back a caravan or collect winnings | Any friendly Khajiit |
 | Deposit with a merchant | Any merchant |
 | Deposit with a jarl | A jarl who trusts you |
@@ -69,7 +70,7 @@ Back one caravan at a time with 500 to 5,000 gold. If it is lost, you lose the w
 
 - Building takes one week for level 1, two for level 2 and three for level 3.
 - Raids stop income and building for two to four weeks unless you pay to fix the damage. Guards cut the weekly chance from 8 percent to 2 percent.
-- Selling returns three quarters of what you spent.
+- Selling returns three quarters of what the land is worth now plus what you spent on building.
 - Land exists only in the ledger. No buildings or fields appear in the world.
 
 ## Taxes
@@ -89,6 +90,28 @@ Back one caravan at a time with 500 to 5,000 gold. If it is lost, you lose the w
 - If a loan is overdue, your savings are taken, merchants' first and then the jarls'. If you still owe money, collectors come every week, when you are outdoors and not fighting or riding.
 - You can pay in full, pay half, hand over shares, or fight. Two attack the first time, then three, then four. Killing them does not clear the debt.
 - The collectors are the game's own levelled bandits, so they are named "Bandit".
+
+## Land values
+
+Land in each hold gains about 1 percent a week, whether you own any there or not. Some weeks it dips, and it never falls below the starting price or rises above four times it. Building costs and farm income don't change. Selling returns three quarters of what the land is worth now plus what you spent on building.
+
+## Investment property
+
+Each of the nine holds has one house to buy. Tenants pay 3 percent of its value every week, and the value rises with land values in that hold. You can't enter these houses.
+
+| Hold | House | Starting price | Starting rent a week |
+|---|---|---|---|
+| Whiterun | Plains District house | 8,000 | 240 |
+| The Reach | Markarth stone flats | 7,000 | 210 |
+| Haafingar | Solitude townhouse | 15,000 | 450 |
+| The Rift | Riften canal lodgings | 6,000 | 180 |
+| Falkreath | Falkreath cottage | 4,000 | 120 |
+| Eastmarch | Windhelm row house | 5,000 | 150 |
+| The Pale | Dawnstar boarding house | 4,500 | 135 |
+| Hjaalmarch | Morthal lake cabin | 2,500 | 75 |
+| Winterhold | Winterhold lodge | 3,000 | 90 |
+
+Tenants have an 8 percent chance of leaving each week, and the house then stands empty for one or two weeks. Selling pays 90 percent of the current value. Whiterun, the Reach, Haafingar and the Rift tax property. The other holds don't.
 
 ## Updating from an earlier version
 
