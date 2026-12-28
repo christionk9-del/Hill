@@ -1,0 +1,160 @@
+//@version=6
+// MNQ Donchian breakout for LucidFlex: TradingView alert -> TradersPost -> Tradovate.
+// Setup steps: pine/LUCID_SETUP.md. Same rules as the Topstep bot (live/engine.py) and the backtest:
+//   - 5-minute regular-hours bars only. Buy one tick over / sell one tick under the last 24 bars,
+//     9:35 to 1:30 New York, max 3 trades a day.
+//   - Stop 1 x ATR(14). After each bar it tightens to the 24-bar channel or 2 x ATR from the close.
+//   - Flat at 4:00 PM.
+// Added for a prop account:
+//   - Starts in PRACTICE: alerts are plain text the bridge cannot trade until "Send orders" is ticked.
+//   - Daily loss limit: stops are placed so the day cannot lose more than the limit (before slippage).
+//   - Evaluation target: no new trades once the target and the best-day rule are both met.
+//   - Holidays and early closes are skipped, and a second "exit" is sent after 4:00 PM as a backup.
+strategy("MNQ Lucid Bridge", overlay = true, initial_capital = 50000, default_qty_type = strategy.fixed,
+     default_qty_value = 2, commission_type = strategy.commission.cash_per_contract, commission_value = 0.62,
+     slippage = 1, process_orders_on_close = false, calc_on_every_tick = false, max_bars_back = 500)
+
+// ---------------------------------------------------------------- inputs
+grpA = "Account"
+sendOrders = input.bool(false, "Send orders to the bridge (off = practice)", group = grpA)
+qty        = input.int(2, "MNQ contracts", minval = 1, maxval = 3, group = grpA)
+dayLimit   = input.float(1000, "Daily loss limit ($)", minval = 100, step = 50, group = grpA)
+target     = input.float(3100, "Evaluation target ($, 0 = funded account)", minval = 0, step = 50, group = grpA, tooltip = "Lucid needs $3,000. The extra $100 allows for slippage the chart does not see.")
+bestPct    = input.float(40, "Best day limit (% of profit; 50 with the add-on)", minval = 1, maxval = 100, group = grpA)
+trackFrom  = input.string("2026-12-29", "Count profit from (first trading day, yyyy-mm-dd)", group = grpA)
+
+grpS = "Strategy (keep as tested)"
+chanLen   = input.int(24, "Channel (bars)", minval = 2, group = grpS)
+stopAtr   = input.float(1.0, "Initial stop (ATR)", step = 0.25, group = grpS)
+trailAtr  = input.float(2.0, "Trailing stop (ATR)", step = 0.25, group = grpS)
+atrLen    = input.int(14, "ATR length", group = grpS)
+maxTrades = input.int(3, "Max trades per day", minval = 1, group = grpS)
+holidays  = input.string("2026-11-26,2026-12-25,2027-01-01,2027-01-18,2027-02-15,2027-03-26,2027-05-31,2027-06-18,2027-07-05,2027-09-06,2027-11-25,2027-12-24", "Holidays", group = grpS)
+halfDays  = input.string("2026-11-27,2026-12-24,2027-11-26", "Early closes (no trades)", group = grpS)
+ticker    = input.string("MNQ", "Ticker sent to the bridge", group = grpS)
+
+if timeframe.period != "5"
+    runtime.error("Use a 5-minute MNQ chart.")
+
+// ---------------------------------------------------------------- session
+tz = "America/New_York"
+dateStr  = str.format_time(time, "yyyy-MM-dd", tz)
+dateNum  = year(time, tz) * 10000 + month(time, tz) * 100 + dayofmonth(time, tz)
+trackNum = int(str.tonumber(str.replace_all(trackFrom, "-", "")))
+minOfDay = hour(time, tz) * 60 + minute(time, tz)
+weekend  = dayofweek(time, tz) == dayofweek.saturday or dayofweek(time, tz) == dayofweek.sunday
+halfDay  = str.contains(halfDays, dateStr)
+inRth    = not weekend and not str.contains(holidays, dateStr) and minOfDay >= 570 and minOfDay < (halfDay ? 780 : 960)
+rthIdx   = inRth ? int(math.floor((minOfDay - 570) / 5.0)) : -1       // 0 = 9:30 bar ... 77 = 15:55 bar
+
+// ---------------------------------------------------------------- messages
+f_entry(string action, float stopPx) =>
+    string px = str.tostring(stopPx, "#.00")
+    sendOrders ? '{"ticker":"' + ticker + '","action":"' + action + '","orderType":"market","quantity":' + str.tostring(qty) + ',"stopLoss":{"type":"stop","stopPrice":' + px + '}}' : "PRACTICE " + action + " " + str.tostring(qty) + " MNQ, stop " + px
+
+f_exit() =>
+    sendOrders ? '{"ticker":"' + ticker + '","action":"exit","cancel":true}' : "PRACTICE exit"
+
+f_round(float px, bool up) =>
+    up ? math.ceil(px / syminfo.mintick) * syminfo.mintick : math.floor(px / syminfo.mintick) * syminfo.mintick
+
+// ---------------------------------------------------------------- state
+var array<float> hs = array.new<float>()
+var array<float> ls = array.new<float>()
+var float atr = na
+var float prevC = na
+var int dayKey = 0
+var int tradesAtDayStart = 0
+var float npDayStart = 0.0
+var float npTrack = na          // net profit when the account's first day began
+var float bestDay = 0.0
+var bool targetMet = false
+var float stopLvl = na
+var float pendR = na
+
+totalTrades = strategy.closedtrades + strategy.opentrades
+if inRth and dateNum != dayKey
+    if not na(npTrack)
+        bestDay := math.max(bestDay, strategy.netprofit - npDayStart)
+    if na(npTrack) and dateNum >= trackNum
+        npTrack := strategy.netprofit
+    dayKey := dateNum
+    tradesAtDayStart := totalTrades
+    npDayStart := strategy.netprofit
+tradesToday = totalTrades - tradesAtDayStart
+dayPnl      = strategy.netprofit - npDayStart
+profit      = na(npTrack) ? 0.0 : strategy.netprofit - npTrack
+bestSoFar   = na(npTrack) ? 0.0 : math.max(bestDay, dayPnl)
+if target > 0 and profit >= target and bestSoFar <= bestPct / 100 * profit
+    targetMet := true
+
+// ---------------------------------------------------------------- strategy
+if inRth
+    tr = na(prevC) ? high - low : math.max(high - low, math.abs(high - prevC), math.abs(low - prevC))
+    atr := na(atr) ? tr : atr + (tr - atr) / atrLen
+    prevC := close
+    array.push(hs, high)
+    array.push(ls, low)
+    if array.size(hs) > chanLen
+        array.shift(hs)
+        array.shift(ls)
+    bool ready = array.size(hs) == chanLen
+    float chanHi = array.max(hs)
+    float chanLo = array.min(ls)
+    float pos = strategy.position_size
+
+    if pos != 0
+        strategy.cancel("Long")
+        strategy.cancel("Short")
+        if rthIdx >= 77
+            strategy.close_all(comment = "EOD", alert_message = f_exit(), immediately = true)
+        else
+            if na(stopLvl)
+                stopLvl := pos > 0 ? strategy.position_avg_price - pendR : strategy.position_avg_price + pendR
+            if pos > 0
+                stopLvl := math.max(stopLvl, chanLo, close - trailAtr * atr)
+                strategy.exit("XL", from_entry = "Long", stop = f_round(stopLvl, false), comment = "stop", alert_message = f_exit())
+            else
+                stopLvl := math.min(stopLvl, chanHi, close + trailAtr * atr)
+                strategy.exit("XS", from_entry = "Short", stop = f_round(stopLvl, true), comment = "stop", alert_message = f_exit())
+    else
+        stopLvl := na
+
+    // the most the next trade may lose, in points, without breaking the daily limit
+    float roomPts = (dayLimit + dayPnl) / (qty * syminfo.pointvalue) - 2.0
+    bool canEnter = ready and not halfDay and not targetMet and pos == 0 and tradesToday < maxTrades and rthIdx < 47 and roomPts >= 5
+    if canEnter
+        float R = math.min(stopAtr * atr, roomPts)
+        pendR := R
+        float longStop = chanHi + syminfo.mintick
+        float shortStop = chanLo - syminfo.mintick
+        float lsl = f_round(longStop - R, true)
+        float ssl = f_round(shortStop + R, false)
+        strategy.entry("Long", strategy.long, qty, stop = longStop, oca_name = "brk", oca_type = strategy.oca.cancel, comment = "L", alert_message = f_entry("buy", lsl))
+        strategy.entry("Short", strategy.short, qty, stop = shortStop, oca_name = "brk", oca_type = strategy.oca.cancel, comment = "S", alert_message = f_entry("sell", ssl))
+        strategy.exit("XL", from_entry = "Long", stop = lsl, comment = "stop", alert_message = f_exit())
+        strategy.exit("XS", from_entry = "Short", stop = ssl, comment = "stop", alert_message = f_exit())
+    else if pos == 0
+        strategy.cancel("Long")
+        strategy.cancel("Short")
+else
+    strategy.cancel("Long")
+    strategy.cancel("Short")
+    if strategy.position_size != 0
+        strategy.close_all(comment = "outside hours", alert_message = f_exit(), immediately = true)
+
+// backup: when the 4:00 PM bar closes (4:05), tell the bridge to be flat even if an earlier message was lost
+if not weekend and minOfDay == 960
+    alert(f_exit(), alert.freq_once_per_bar_close)
+
+// ---------------------------------------------------------------- display
+bool full = inRth and array.size(hs) == chanLen
+plot(full ? array.max(hs) : na, "Channel high", color.teal, style = plot.style_linebr)
+plot(full ? array.min(ls) : na, "Channel low", color.orange, style = plot.style_linebr)
+plot(strategy.position_size != 0 ? stopLvl : na, "Stop", color.red, style = plot.style_linebr, linewidth = 2)
+var table info = table.new(position.top_right, 1, 4, bgcolor = color.new(color.black, 20))
+if barstate.islast
+    table.cell(info, 0, 0, (sendOrders ? "SENDING ORDERS: " : "PRACTICE: ") + str.tostring(qty) + " MNQ", text_color = sendOrders ? color.orange : color.white)
+    table.cell(info, 0, 1, "Closed P&L today: $" + str.tostring(dayPnl, "#"), text_color = color.white)
+    table.cell(info, 0, 2, "Since start: $" + str.tostring(profit, "#") + ", best day $" + str.tostring(bestSoFar, "#"), text_color = color.white)
+    table.cell(info, 0, 3, targetMet ? "TARGET MET: no new trades" : "Trading", text_color = targetMet ? color.lime : color.white)

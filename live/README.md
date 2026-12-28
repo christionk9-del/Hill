@@ -5,6 +5,7 @@ Two ways to trade the same rules:
 | Accounts | How | Files |
 |---|---|---|
 | 15 Tradovate prop accounts | TradingView strategy sends webhook alerts to a bridge that copies them to Tradovate | `pine/mnq_donchian_variant.pine` |
+| LucidFlex accounts | TradingView alert to TradersPost to Tradovate, 2 MNQ preset | `pine/lucid_mnq_bridge.pine`, `pine/LUCID_SETUP.md` |
 | 5 Topstep accounts | Python bot on your own computer, TopstepX API | `live/topstep_bot.py` + `live/config.json` |
 
 The rules: 5-minute regular-hours Nasdaq bars; enter when price trades through the high or low of
