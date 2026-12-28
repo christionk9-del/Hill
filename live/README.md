@@ -33,22 +33,18 @@ each 5-minute close the stop tightens to the 24-bar channel or close -/+ 2 x ATR
    The defaults are TradersPost-style JSON: a market entry with a broker-side stop, and an "exit".
 6. In a sim account, confirm that after every exit no stop order is left working at Tradovate.
 
-## Topstep bot (5 accounts)
+## Topstep bot
 
-```
-pip install -r live/requirements.txt
-cp live/config.example.json live/config.json      # put your five account names in it
-export TOPSTEPX_USERNAME=your-login               # Windows PowerShell: $env:TOPSTEPX_USERNAME="..."
-export TOPSTEPX_API_KEY=your-api-key              # never put the key in the config file
-python live/topstep_bot.py live/config.json
-```
+Plug and play: `python live/build_zip.py TopstepBot.zip` makes a folder with Setup, Start and Stop buttons
+for Windows and Mac; its instructions are `live/launchers/README.txt`. The API key is kept in the computer's
+password store. From a terminal: `python live/run.py setup`, then `start`; `stop` flattens and exits.
 
-- `dry_run: true` (the default) runs on live prices and logs every order it would send, without
-  sending any. Run it this way for a few sessions first, then set it to false.
-- Start it before 9:30 New York time. Started later, it rebuilds the day and does not join a trade
-  already in progress.
-- To stop everything: create a file named `STOP` next to `config.json`. The bot flattens all
-  accounts and exits. Ctrl+C stops the bot but leaves open positions and their stops in place.
+- Practice mode (the default) runs on live prices and sends no orders.
+- `entry_mode: "market"` (default) enters when the bot sees the breakout. `"resting"` keeps stop orders at the
+  channel, which fills closer to the model but can fill with no protective stop if the computer dies.
+- `profit_target: 3000` stops a Combine account once the target and the 55% best-day rule are both met.
+- Holidays and half days are in `live/market_calendar.py` (through 2027).
+- Ctrl+C leaves open positions and their stops in place; the `STOP` file or Stop button flattens.
 - Logs: `logs/bot-YYYY-MM-DD.log`, `logs/daily.csv` (per-account P&L each day, for the dashboard),
   `logs/model_trades.jsonl`.
 - Safety built in: protective stop at the broker right after every fill; stops only ever tighten;
@@ -62,3 +58,4 @@ python live/topstep_bot.py live/config.json
 - `python live/intrabar_check.py`: on 53 random days replayed minute by minute, results match the backtest.
 - `python live/sim_broker.py` and `python live/sim_broker.py 0.03`: the bot itself, run end to end against
   a simulated broker on those days, with and without 3% of API calls failing.
+- `python live/test_setup.py`: wizard, calendar, target stop, order safety and flatten retries.

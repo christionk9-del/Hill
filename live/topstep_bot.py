@@ -21,6 +21,8 @@ import csv
 import json
 import logging
 import os
+import socket
+import subprocess
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -31,6 +33,7 @@ except ImportError:                         # Python < 3.9
     from backports.zoneinfo import ZoneInfo  # type: ignore
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from live import market_calendar as cal                            # noqa: E402
 from live.engine import DonchianEngine, Params                      # noqa: E402
 from live.projectx import ProjectX, ApiError, MARKET, STOP, BUY, SELL, LONG, SHORT  # noqa: E402
 
@@ -83,7 +86,10 @@ class Bot:
         self.skip = set(cfg.get("skip_dates", []))
         self.loss_limit = float(cfg.get("daily_loss_limit", 600))
         self.poll = float(cfg.get("poll_seconds", 3))
-        self.entry_mode = cfg.get("entry_mode", "resting")   # "market" or "resting" (stop orders at the channel)
+        self.entry_mode = cfg.get("entry_mode", "market")    # "market" or "resting" (stop orders at the channel)
+        self.target = cfg.get("profit_target")               # e.g. 3000 in a Combine: stop trading once it is met
+        self.consistency = float(cfg.get("best_day_share", 0.55))
+        self.start_balance = float(cfg.get("start_balance", 50000))
         self.stop_file = cfg.get("stop_file", "STOP")
         self.log_dir = cfg.get("log_dir", "logs")
         os.makedirs(self.log_dir, exist_ok=True)
@@ -116,14 +122,23 @@ class Bot:
             self.accounts.append(Account(name, a["id"]))
         self.log.info(f"contract {cid} tick {self.tick}; accounts {[a.name for a in self.accounts]}; "
                       f"{'DRY RUN - no orders will be sent' if self.dry else 'LIVE ORDERS'}; size {self.size}")
-        self._warmup()
+        for attempt in range(6):
+            try:
+                self._warmup()
+                return
+            except ApiError as e:
+                if attempt == 5:
+                    raise
+                self.log.warning(f"could not load price history ({e}); trying again")
+                self.engine = DonchianEngine(self.engine.p)
+                self.clock.sleep(5)
 
     def _rth_bars(self, start, end):
         bars = self.api.bars(self.contract["id"], start, end)
         out = []
         for b in bars:
             ts = parse_t(b["t"])
-            if ts.weekday() < 5 and rth_index(ts) is not None:
+            if cal.in_session(ts) and rth_index(ts) is not None:      # skips weekends, holidays, half-day afternoons
                 out.append((ts, float(b["o"]), float(b["h"]), float(b["l"]), float(b["c"])))
         return out
 
@@ -160,9 +175,13 @@ class Bot:
                 return
             if os.path.exists(self.stop_file):
                 self.log.warning("STOP file found: flattening all accounts and exiting")
-                self.flatten_all("stop file")
+                for _ in range(10):
+                    if self.flatten_all("stop file"):
+                        return
+                    self.clock.sleep(2)
+                self.log.critical("COULD NOT CONFIRM ALL ACCOUNTS ARE FLAT. Close positions in TopstepX now.")
                 return
-            if now.weekday() >= 5 or not (9 * 60 + 20 <= now.hour * 60 + now.minute <= 16 * 60 + 10):
+            if cal.closed(now.date()) or not (9 * 60 + 20 <= now.hour * 60 + now.minute <= 16 * 60 + 10):
                 self.clock.sleep(30 if until else 60)
                 continue
             try:
@@ -196,9 +215,11 @@ class Bot:
                     self._begin(b)
                     self._arm_entries()
                 self._price(b)
+        self._protect()
         hm = now.hour * 60 + now.minute
         if hm >= 16 * 60 + 2 and not self.eod_done:
-            self.flatten_all("end of day backstop")
+            if not self.flatten_all("end of day backstop"):
+                return                                        # try again on the next poll
             self._daily_report(now)
             self.eod_done = True
 
@@ -209,10 +230,41 @@ class Bot:
         for a in self.accounts:
             a.day_start_balance = bal.get(a.id)
             a.disabled_today = False
+            if self.target and not self.dry and self._target_met(a, now):
+                a.disabled_today = True
         self.log.info(f"new day {self.day}; start balances " + ", ".join(f"{a.name}={a.day_start_balance}" for a in self.accounts))
+
+    def _target_met(self, a, now):
+        """True once a Combine account has its profit target and its best day is small enough to pass."""
+        profit = (a.day_start_balance or 0) - self.start_balance
+        if profit < self.target:
+            return False
+        days = {}
+        for t in self.api.trades(a.id, now - timedelta(days=120), now):
+            if not t.get("voided") and t.get("creationTimestamp"):
+                d = parse_t(t["creationTimestamp"]).date()
+                days[d] = days.get(d, 0.0) + float(t.get("profitAndLoss") or 0) - float(t.get("fees") or 0)
+        best = max(days.values(), default=0.0)
+        if best > self.consistency * profit:
+            self.log.warning(f"{a.name}: target reached (+{profit:,.0f}) but the best day (+{best:,.0f}) is over "
+                             f"{self.consistency:.0%} of profit; still trading")
+            return False
+        self.log.warning(f"{a.name}: PROFIT TARGET REACHED (+{profit:,.0f}). Not trading it. Check TopstepX for the pass, "
+                         f"then run setup again to pick the funded account.")
+        return True
+
+    def _protect(self):
+        """Every poll: a position we hold must have a stop order. Retries one that failed to go in."""
+        ps = self.engine.pos
+        if self.dry or ps is None or not self.follow:
+            return
+        for a in self.accounts:
+            if a.in_pos and a.stop_id is None:
+                self._ensure_stop(a, ps.side, self._round_stop(ps.stop, ps.side))
 
     def _price(self, b):
         """Feed the bar's running high/low. On the entry bar only moves after the fill count."""
+        self.last_px = b[4]
         h, l = b[2], b[3]
         ps = self.engine.pos
         if ps is not None and ps.bar_idx == self.engine.idx and self.entry_seen is not None:
@@ -308,7 +360,7 @@ class Bot:
     def _enter_resting(self, a, ev):
         """The model saw the breakout; the account's resting stop should have filled."""
         if self.dry:
-            self.log.info(f"[dry] {a.name}: resting {'buy' if ev.side > 0 else 'sell'} stop at {a.entry_lv.get(ev.side)} fills; stop at {self._round_stop(ev.stop, ev.side)}")
+            self.log.info(f"[practice] {a.name}: resting {'buy' if ev.side > 0 else 'sell'} stop at {a.entry_lv.get(ev.side)} fills; stop at {self._round_stop(ev.stop, ev.side)}")
             a.in_pos, a.stop_px, a.entry_px = True, self._round_stop(ev.stop, ev.side), ev.price
             a.entry_ids, a.entry_lv = {}, {}
             return
@@ -347,9 +399,15 @@ class Bot:
         tag = f"dv-{self.clock.now():%Y%m%d%H%M%S}-{a.id}"
         stop_px = self._round_stop(ev.stop, ev.side)
         if self.dry:
-            self.log.info(f"[dry] {a.name}: would BUY/SELL {self.size} at market ({'buy' if side == BUY else 'sell'}) "
-                          f"then place stop at {stop_px}")
+            slip = (self.last_px - ev.price) * ev.side
+            self.log.info(f"[practice] {a.name}: would {'BUY' if side == BUY else 'SELL'} {self.size} at market, price now "
+                          f"{self.last_px:.2f} ({slip:+.2f} pts worse than the model), stop {stop_px}")
+            self.model_trades[-1]["entry_slip_pts"] = round(slip, 2)
             a.in_pos, a.stop_px, a.entry_px = True, stop_px, ev.price
+            return
+        if self._position(a):                                 # never add to a position that is already there
+            self.log.warning(f"{a.name}: already holds a position at entry time; flattening instead of adding")
+            self._flatten(a, "unexpected position")
             return
         self.api.place(a.id, self.contract["id"], MARKET, side, self.size, tag=tag)
         pos = None
@@ -362,7 +420,7 @@ class Bot:
             self.log.error(f"{a.name}: entry order not filled after 12 s; cancelling any working orders")
             self._cancel_all(a)
             return
-        a.in_pos, a.entry_px = True, float(pos["averagePrice"])
+        a.in_pos, a.entry_px, a.stop_id = True, float(pos["averagePrice"]), None
         a.stop_id = self.api.place(a.id, self.contract["id"], STOP, SELL if side == BUY else BUY, int(pos["size"]),
                                    stop_price=stop_px, tag=tag + "-sl")
         a.stop_px = stop_px
@@ -373,7 +431,7 @@ class Bot:
         if a.stop_px is not None and ((side > 0 and new <= a.stop_px) or (side < 0 and new >= a.stop_px)):
             return                                            # never loosen
         if self.dry:
-            self.log.info(f"[dry] {a.name}: would move stop {a.stop_px} -> {new}")
+            self.log.info(f"[practice] {a.name}: would move stop {a.stop_px} -> {new}")
             a.stop_px = new
             return
         if a.stop_id is None:
@@ -388,7 +446,7 @@ class Bot:
 
     def _exit(self, a, reason):
         if self.dry:
-            self.log.info(f"[dry] {a.name}: would flatten ({reason})")
+            self.log.info(f"[practice] {a.name}: would flatten ({reason})")
             a.in_pos, a.stop_id, a.stop_px = False, None, None
             return
         if reason == "stop":
@@ -496,14 +554,18 @@ class Bot:
                 a.disabled_today = True
 
     def flatten_all(self, reason):
+        """Returns True only when every account is confirmed flat."""
+        ok = True
         for a in self.accounts:
+            if self.dry:
+                a.in_pos, a.stop_id, a.stop_px, a.entry_ids, a.entry_lv = False, None, None, {}, {}
+                continue
             try:
-                if self.dry:
-                    a.in_pos = False
-                    continue
-                self._flatten(a, reason)
+                ok = self._flatten(a, reason) and ok
             except ApiError as e:
                 self.log.error(f"{a.name}: flatten failed: {e}")
+                ok = False
+        return ok
 
     # ---------------------------------------------------------------- reporting
     def _daily_report(self, now):
@@ -552,23 +614,69 @@ def setup_logging(log_dir):
     return root
 
 
+def credentials(cfg):
+    """Environment first, then the computer's own password store (macOS Keychain, Windows Credential Manager)."""
+    user = os.environ.get(cfg.get("username_env", "TOPSTEPX_USERNAME")) or cfg.get("username")
+    key = os.environ.get(cfg.get("api_key_env", "TOPSTEPX_API_KEY"))
+    if user and not key:
+        try:
+            import keyring
+            key = keyring.get_password("topstep-bot", user)
+        except Exception:
+            key = None
+    return user, key
+
+
+def single_instance(port=47615):
+    """Two copies would double every trade, so the second one refuses to start."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", port))
+        s.listen(1)
+    except OSError:
+        raise SystemExit("The bot is already running on this computer. Close the other window first.")
+    return s
+
+
+def keep_awake():
+    try:
+        if sys.platform == "darwin":
+            subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+        elif sys.platform == "win32":
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
+    except Exception:
+        logging.getLogger("bot").warning("could not switch off sleep; set your computer to stay awake")
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit("usage: python live/topstep_bot.py path/to/config.json")
-    cfg_path = sys.argv[1]
+    run_config(sys.argv[1])
+
+
+def run_config(cfg_path):
     cfg = json.load(open(cfg_path))
     base = os.path.dirname(os.path.abspath(cfg_path))
     cfg["log_dir"] = os.path.join(base, cfg.get("log_dir", "logs"))
     cfg["stop_file"] = os.path.join(base, cfg.get("stop_file", "STOP"))
     log = setup_logging(cfg["log_dir"])
-    user = os.environ.get(cfg.get("username_env", "TOPSTEPX_USERNAME"))
-    key = os.environ.get(cfg.get("api_key_env", "TOPSTEPX_API_KEY"))
+    user, key = credentials(cfg)
     if not user or not key:
-        raise SystemExit("set TOPSTEPX_USERNAME and TOPSTEPX_API_KEY in your environment (never in the config file)")
+        raise SystemExit("no TopstepX login saved: run setup, or set TOPSTEPX_USERNAME and TOPSTEPX_API_KEY")
+    lock = single_instance()                                  # noqa: F841 - held until the program ends
+    keep_awake()
     api = ProjectX(cfg.get("base_url", "https://api.topstepx.com"), user, key, log=log.info)
     bot = Bot(cfg, api, log=log)
-    bot.start()
-    bot.run()
+    try:
+        bot.start()
+        bot.run()
+    except ApiError as e:
+        raise SystemExit(f"Could not start: {e}")
+    except KeyboardInterrupt:
+        for a in bot.accounts:
+            bot._disarm(a)                                    # leave no entry order working with nobody watching it
+        log.warning("stopped from the keyboard. Any open position still has its stop order; check TopstepX.")
 
 
 if __name__ == "__main__":

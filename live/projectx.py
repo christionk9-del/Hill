@@ -80,7 +80,8 @@ class ProjectX:
             try:
                 r = self.session.post(f"{self.base}{path}", json=body, timeout=self.timeout)
             except requests.RequestException as e:
-                if attempt == retries:
+                # an order that timed out may still have reached the exchange: never send it twice
+                if attempt == retries or path == "/api/Order/place":
                     raise ApiError(f"network error on {path}: {e}")
                 time.sleep(1.5 * (attempt + 1))
                 continue

@@ -9,7 +9,10 @@ returns 5-minute bars (with a partial bar) as they would have looked at the simu
 import logging
 import os
 import sys
+import tempfile
+from concurrent.futures import ProcessPoolExecutor
 from datetime import timedelta
+from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -111,6 +114,9 @@ class SimProjectX:
     def bars(self, contract_id, start, end, unit_number=5, limit=2000, partial=True):
         self._maybe_fail("bars")
         now = self.clock.now()
+        seen = len(self._minutes_until(now))
+        if getattr(self, "_cache", (None,))[0] == (seen, now.date(), start.date()):
+            return self._cache[1]
         hist = self.five[(self.five.index >= start) & (self.five.index < now.replace(hour=0, minute=0))]
         rows = [dict(t=ts.isoformat(), o=b.open, h=b.high, l=b.low, c=b.close, v=0) for ts, b in hist.iterrows()]
         today = self._minutes_until(now)
@@ -119,6 +125,7 @@ class SimProjectX:
             g = today.groupby(today.index.floor("5min"))
             for ts, x in g:
                 rows.append(dict(t=ts.isoformat(), o=x.o.iloc[0], h=x.h.max(), l=x.l.min(), c=x.c.iloc[-1], v=0))
+        self._cache = ((seen, now.date(), start.date()), rows)
         return rows
 
     def place(self, account_id, contract_id, order_type, side, size, stop_price=None, tag=None):
@@ -134,6 +141,8 @@ class SimProjectX:
 
     def modify_stop(self, account_id, order_id, stop_price):
         self._maybe_fail("modify_stop")
+        if order_id not in self.orders[account_id]:
+            raise ApiError("order not found")
         self.orders[account_id][order_id]["stopPrice"] = stop_price
 
     def cancel(self, account_id, order_id):
@@ -179,7 +188,7 @@ def run_day(day, five, minutes, poll=20, dry=False, fail_rate=0.0, entry_mode="m
     clock.broker = api
     log = logging.getLogger(f"sim-{day}")
     log.setLevel(logging.WARNING)
-    cfg = dict(accounts=["SIM-1", "SIM-2"], dry_run=dry, poll_seconds=poll, log_dir="/tmp/claude-0/-home-user-Hill/803afca5-f875-54ad-bfda-380b3ec237b9/scratchpad/simlogs",
+    cfg = dict(accounts=["SIM-1", "SIM-2"], dry_run=dry, poll_seconds=poll, log_dir=tempfile.mkdtemp(),
                stop_file="/nonexistent/STOP", contracts_per_account=1, daily_loss_limit=600, entry_mode=entry_mode)
     bot = Bot(cfg, api, clock, log)
     bot.start()
@@ -200,7 +209,8 @@ if __name__ == "__main__":
     if fail:
         days = days[::4]
         print(f"injecting API failures on {fail:.0%} of calls, {len(days)} days")
-    rows = [run_day(d, five, minutes, fail_rate=fail, entry_mode=mode) for d in days]
+    with ProcessPoolExecutor(os.cpu_count()) as ex:
+        rows = list(ex.map(partial(run_day, five=five, minutes=minutes, fail_rate=fail, entry_mode=mode), days))
     r = pd.DataFrame(rows)
     pd.set_option("display.width", 160)
     print(r.to_string(index=False, float_format=lambda v: f"{v:,.1f}"))
