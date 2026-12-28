@@ -21,6 +21,15 @@ Going live
   Then open Setup again and type LIVE at the last question.
   After passing a Combine, run Setup again to pick the funded account.
 
+Auto-flatten: the bot closes everything by itself when
+  - the clock reaches 4:02 PM New York (auto_flatten_time in live/config.json; the strategy exits at 4:00)
+  - the day's loss, open trade included, reaches the daily limit ($600 at 1 MNQ, $1,000 at 2 or 3);
+    that account is then done for the day
+  - it is in a trade and gets no fresh prices for 2 minutes
+  - you open Stop
+  Fast markets can fill past the limit. Also set a Personal Daily Loss Limit in TopstepX if it is offered:
+  that one can work even when your computer is off.
+
 Know this
   - Practice results assume perfect fills. Real fills will be worse.
   - If the computer or internet dies mid-trade, the last stop order stays at the broker, but it stops

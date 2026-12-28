@@ -85,6 +85,13 @@ class Bot:
         self.engine = DonchianEngine(Params(**cfg.get("strategy", {})))
         self.skip = set(cfg.get("skip_dates", []))
         self.loss_limit = float(cfg.get("daily_loss_limit", 600))
+        h, m = map(int, str(cfg.get("auto_flatten_time", "16:02")).split(":"))
+        self.flat_min = h * 60 + m                           # New York time
+        if not 13 * 60 + 30 <= self.flat_min <= 16 * 60 + 5:
+            raise ValueError("auto_flatten_time must be between 13:30 and 16:05 New York time")
+        self.lost_data_s = float(cfg.get("lost_data_flatten_seconds", 120))
+        self.last_ok = None
+        self.timed_flat = False
         self.poll = float(cfg.get("poll_seconds", 3))
         self.entry_mode = cfg.get("entry_mode", "market")    # "market" or "resting" (stop orders at the channel)
         self.target = cfg.get("profit_target")               # e.g. 3000 in a Combine: stop trading once it is met
@@ -188,6 +195,7 @@ class Bot:
                 self.step(now)
             except ApiError as e:
                 self.log.error(f"API error: {e}; retrying next poll")
+                self._lost_data(now)
             except Exception:
                 self.log.exception("unexpected error; flattening for safety")
                 self.flatten_all("error")
@@ -216,7 +224,15 @@ class Bot:
                     self._arm_entries()
                 self._price(b)
         self._protect()
+        if bars and now - bars[-1][0] < timedelta(minutes=8):
+            self.last_ok = now
+        else:
+            self._lost_data(now)
+        if any(a.in_pos for a in self.accounts):
+            self._loss_guard()                                # every poll while in a trade, open loss included
         hm = now.hour * 60 + now.minute
+        if hm >= self.flat_min and not self.timed_flat:
+            self.timed_flat = self.flatten_all("auto-flatten time")
         if hm >= 16 * 60 + 2 and not self.eod_done:
             if not self.flatten_all("end of day backstop"):
                 return                                        # try again on the next poll
@@ -225,7 +241,8 @@ class Bot:
 
     def _new_day(self, now):
         self.day = now.date()
-        self.eod_done = False
+        self.eod_done = self.timed_flat = False
+        self.last_ok = now
         bal = {a["id"]: a.get("balance") for a in self.api.accounts()}
         for a in self.accounts:
             a.day_start_balance = bal.get(a.id)
@@ -252,6 +269,12 @@ class Bot:
         self.log.warning(f"{a.name}: PROFIT TARGET REACHED (+{profit:,.0f}). Not trading it. Check TopstepX for the pass, "
                          f"then run setup again to pick the funded account.")
         return True
+
+    def _lost_data(self, now):
+        """In a trade with no fresh prices for too long: get out rather than hold blind."""
+        if self.last_ok and any(a.in_pos for a in self.accounts) and (now - self.last_ok).total_seconds() >= self.lost_data_s:
+            self.log.critical(f"no fresh prices since {self.last_ok:%H:%M:%S}; auto-flattening")
+            self.flatten_all("lost price data")
 
     def _protect(self):
         """Every poll: a position we hold must have a stop order. Retries one that failed to go in."""
@@ -548,10 +571,13 @@ class Bot:
             b0, b = a.day_start_balance, bal.get(a.id)
             if b0 is None or b is None or a.disabled_today:
                 continue
+            ps = self.engine.pos
+            if a.in_pos and ps is not None and a.entry_px:
+                b += (self.last_px - a.entry_px) * ps.side * 2.0 * self.size          # MNQ: $2 a point
             if b <= b0 - self.loss_limit:
-                self.log.warning(f"{a.name}: down {b0 - b:,.0f} today (limit {self.loss_limit:,.0f}); flattening and stopping for the day")
+                self.log.warning(f"{a.name}: down {b0 - b:,.0f} today including the open trade (limit {self.loss_limit:,.0f}); flattening and stopping for the day")
+                a.disabled_today = True                       # first, so a failed flatten still blocks new trades
                 self._flatten(a, "daily loss limit")
-                a.disabled_today = True
 
     def flatten_all(self, reason):
         """Returns True only when every account is confirmed flat."""

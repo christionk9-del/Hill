@@ -84,6 +84,21 @@ assert not api.sent and not api.pos
 api = Fake(); b = bot(api); api.pos[1] = dict(contractId="C", size=1, type=1, averagePrice=99.0); api.fail_flat = 1
 assert b.flatten_all("t") is False and b.flatten_all("t") is True and not api.pos
 
+# auto-flatten: open loss counts toward the daily limit; stale prices close the trade; time is validated
+from live.engine import Position  # noqa: E402
+def held(**kw):
+    api = Fake(); b = bot(api, contracts_per_account=2, daily_loss_limit=1000, **kw); a = b.accounts[0]
+    api.pos[1] = dict(contractId="C", size=2, type=1, averagePrice=500.0)
+    a.in_pos, a.entry_px, a.day_start_balance, a.stop_id = True, 500.0, 53100.0, 9
+    b.engine.pos = Position(1, 500.0, 100.0, 400.0, 5)
+    return api, b, a
+api, b, a = held(); b.last_px = 251.0; b._loss_guard(); assert api.pos and not a.disabled_today      # -$996
+b.last_px = 250.0; b._loss_guard(); assert not api.pos and a.disabled_today                          # -$1,000
+api, b, a = held(); now = Clock().now(); b.last_ok = now - timedelta(seconds=119); b._lost_data(now); assert api.pos
+b.last_ok = now - timedelta(seconds=120); b._lost_data(now); assert not api.pos and not a.in_pos
+try: bot(Fake(), auto_flatten_time="17:00"); raise AssertionError
+except ValueError: pass
+
 # a timed-out order is not sent a second time
 import requests  # noqa: E402
 px = ProjectX("http://x", "u", "k", calls_per_minute=1e9); px.token_time = 9e12; calls = []

@@ -44,6 +44,7 @@ password store. From a terminal: `python live/run.py setup`, then `start`; `stop
   channel, which fills closer to the model but can fill with no protective stop if the computer dies.
 - `profit_target: 3000` stops a Combine account once the target and the 55% best-day rule are both met.
 - Holidays and half days are in `live/market_calendar.py` (through 2027).
+- Auto-flatten: at `auto_flatten_time` (16:02), at the daily loss limit including open P&L, or after 2 minutes without fresh prices.
 - Ctrl+C leaves open positions and their stops in place; the `STOP` file or Stop button flattens.
 - Logs: `logs/bot-YYYY-MM-DD.log`, `logs/daily.csv` (per-account P&L each day, for the dashboard),
   `logs/model_trades.jsonl`.

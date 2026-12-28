@@ -27,5 +27,7 @@
   },
   "start_balance": 50000,
   "profit_target": 3000,
-  "best_day_share": 0.55
+  "best_day_share": 0.55,
+  "auto_flatten_time": "16:02",
+  "lost_data_flatten_seconds": 120
 }
