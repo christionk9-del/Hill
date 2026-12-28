@@ -58,6 +58,8 @@ def wizard(answers):
 
 c = wizard(["me", "9", "1,2", "7", "2", "y", ""])
 assert c["dry_run"] and c["accounts"] == ["50KTC-A", "50KTC-B"] and c["contracts_per_account"] == 2 and c["daily_loss_limit"] == 1000
+c = wizard(["me", "", "", "", ""])                       # Enter all the way: 2 MNQ, practice
+assert c["contracts_per_account"] == 2 and c["daily_loss_limit"] == 1000 and c["dry_run"]
 assert wizard(["me", "1", "1", "n", "live"])["dry_run"] is True
 c = wizard(["me", "1", "1", "n", "LIVE"])
 assert c["dry_run"] is False and c["profit_target"] is None and c["accounts"] == ["50KTC-A"]

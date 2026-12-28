@@ -9,7 +9,8 @@ First time
   1. Unzip this folder somewhere permanent, such as Documents.
   2. Open Setup (Windows: Setup.bat, Mac: Setup.command).
      Mac may block it the first time: System Settings > Privacy & Security > Open Anyway.
-  3. Enter your username and API key, pick your account, and press Enter for PRACTICE mode.
+  3. Enter your username and API key, pick your account, press Enter to keep the preset 2 MNQ,
+     and press Enter for PRACTICE mode.
 
 Every weekday
   Open Start before 9:30 AM New York time and leave the window open. Keep the computer plugged in,

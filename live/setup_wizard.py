@@ -48,7 +48,7 @@ def main(api_class=ProjectX, store=None, config=CONFIG):
     if not accts:
         raise SystemExit("No active accounts on this login.")
     chosen = pick_accounts(accts)
-    size = int(ask("MNQ contracts per account (1, 2 or 3)", 1, lambda s: s in ("1", "2", "3")))
+    size = int(ask("MNQ contracts per account (press Enter for 2, or type 1 or 3)", 2, lambda s: s in ("1", "2", "3")))
     combine = ask("Are these accounts still in the Trading Combine? (y/n)", "y", lambda s: s.lower() in ("y", "n")).lower() == "y"
     print("\nPractice mode runs on live prices and logs every trade but sends NO orders.")
     live = input("Press Enter for practice mode, or type LIVE to send real orders to these accounts: ").strip() == "LIVE"

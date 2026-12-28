@@ -7,11 +7,11 @@
     "REPLACE-WITH-TOPSTEP-ACCOUNT-NAME-1",
     "REPLACE-WITH-TOPSTEP-ACCOUNT-NAME-2"
   ],
-  "contracts_per_account": 1,
+  "contracts_per_account": 2,
   "dry_run": true,
   "entry_mode": "market",
   "poll_seconds": 2,
-  "daily_loss_limit": 600,
+  "daily_loss_limit": 1000,
   "log_dir": "logs",
   "stop_file": "STOP",
   "strategy": {
